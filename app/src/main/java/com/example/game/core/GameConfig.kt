@@ -2,6 +2,7 @@ package com.example.game.core
 
 import com.example.data.GraphicsQuality
 import com.example.data.PlayerPreferences
+import com.example.game.ai.NPCDifficulty
 import com.example.game.money.MoneyPickupCatalog
 import com.example.game.money.MoneyPickupDefinition
 
@@ -10,6 +11,7 @@ data class MoneySpawningConfig(
     val minSeparationBetweenPickups: Float = 72f,
     val boundaryPadding: Float = 68f,
     val wormHeadSafeClearance: Float = 96f,
+    val respawnDelaySeconds: Float = GameConstants.PICKUP_RESPAWN_DELAY_SECONDS,
     val definitions: List<MoneyPickupDefinition> = MoneyPickupCatalog.DEFAULT_DEFINITIONS,
 ) {
     fun effectiveTargetCount(quality: GraphicsQuality): Int = when (quality) {
@@ -42,7 +44,11 @@ data class BoostConfig(
 )
 
 data class CombatConfig(
-    val testNpcCount: Int = GameConstants.TEST_NPC_COUNT,
+    val activeNpcCount: Int = GameConstants.TEST_NPC_COUNT,
+    val maxActiveNpcCount: Int = GameConstants.MAX_ACTIVE_NPCS,
+    val npcDifficulty: NPCDifficulty = NPCDifficulty.NORMAL,
+    val npcBoostEnabled: Boolean = true,
+    val npcAutoRespawn: Boolean = true,
     val lootConversionRatio: Float = GameConstants.LOOT_DROP_CONVERSION_RATIO,
     val maxLootDropsPerElimination: Int = GameConstants.MAX_LOOT_DROPS_PER_ELIMINATION,
     val bodyHitRadiusFactor: Float = 0.88f,

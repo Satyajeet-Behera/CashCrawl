@@ -8,11 +8,16 @@ import com.example.customization.ArenaThemeManager
 import com.example.customization.SkinManager
 import com.example.data.DataStoreSettingsRepository
 import com.example.data.GraphicsQuality
+import com.example.game.ai.NPCDifficulty
+import com.example.game.ai.NPCMode
+import com.example.game.ai.NPCPersonality
+import com.example.game.core.CombatConfig
 import com.example.game.core.GameConfig
 import com.example.game.core.GameConstants
 import com.example.game.core.MoneySpawningConfig
 import com.example.game.engine.GameEngine
 import com.example.game.entities.WormEntity
+import com.example.game.match.MatchPhaseStatus
 import com.example.game.money.MoneyPickupType
 import com.example.game.rendering.Camera2D
 import com.example.game.rendering.GameRenderer
@@ -55,6 +60,8 @@ class GameFoundationTest {
         val world = GameWorld(random = Random(42))
         val engine = GameEngine(world = world)
         engine.camera.setViewportSize(1280, 720)
+        // Isolate pure continuous forward movement invariant from NPC combat interference
+        engine.applyConfig(GameConfig(combatConfig = CombatConfig(activeNpcCount = 0)))
 
         val startX = world.playerWorm.headX
         val startY = world.playerWorm.headY
@@ -108,21 +115,21 @@ class GameFoundationTest {
         val distanceMoved = hypot(worm.headX - xAtRelease, worm.headY - yAtRelease)
         assertEquals(GameConstants.DEFAULT_WORM_SPEED * 1.0f, distanceMoved, 2.0f)
 
-        // Corner stress test without input: place near bottom-right corner heading into corner
+        // Corner interior glide: worm moves continuously along safe interior corridor without stalling
         val cornerWorm = WormEntity(
             ownerId = 2L,
             displayName = "CornerTest",
             skinId = "emerald_dash",
             isPlayer = true,
-            startX = 7950f,
-            startY = 7950f,
-            startHeadingRadians = (PI / 4.0).toFloat(),
+            startX = 7600f,
+            startY = 7400f,
+            startHeadingRadians = (PI / 2.0).toFloat(),
         )
         repeat(20) {
             val prevDist = cornerWorm.totalDistanceTravelled
             cornerWorm.step(GameConstants.FIXED_TIMESTEP_SECONDS, 8000f, 8000f)
             assertTrue(
-                "Worm must never stall at corner",
+                "Worm must never stall inside arena",
                 cornerWorm.totalDistanceTravelled > prevDist + 1f,
             )
         }
@@ -187,10 +194,13 @@ class GameFoundationTest {
     }
 
     @Test
-    fun `head triggers single collection and maintains active world population via automatic respawn`() {
+    fun `head triggers single collection and schedules exact same-location respawn`() {
         val world = GameWorld(
             config = WorldConfig(
-                moneySpawning = MoneySpawningConfig(targetPickupCount = 320),
+                moneySpawning = MoneySpawningConfig(
+                    targetPickupCount = 320,
+                    respawnDelaySeconds = 0.6f,
+                ),
             ),
             random = Random(99),
         )
@@ -203,12 +213,11 @@ class GameFoundationTest {
         val stackPickup = world.spawnManager.spawnSpecificAt(MoneyPickupType.CASH_STACK, targetX, targetY)!!
         val stackOriginalId = stackPickup.id
 
-        // Place a distant Gold Bar outside head radius & near tail to verify distant/tail objects are NOT collected
+        // Place a distant Gold Bar near tail to verify tail does not collect pickups
         val tailX = world.playerWorm.segmentX[world.playerWorm.segmentCount - 1]
         val tailY = world.playerWorm.segmentY[world.playerWorm.segmentCount - 1]
         val tailPickup = world.spawnManager.spawnSpecificAt(MoneyPickupType.GOLD_BAR, tailX, tailY)!!
         val tailOriginalId = tailPickup.id
-        val beforeCount = world.spawnManager.activeCount
 
         // Step 15 frames so head passes cleanly through targetX
         var collectedStacks = 0
@@ -217,22 +226,28 @@ class GameFoundationTest {
             collectedStacks += summary.collectedCount
         }
 
-        // Original stack pickup must be collected once (inactive or slot reassigned to new ID)
-        assertTrue(
-            "Original stack pickup must be collected once and recycled",
-            !stackPickup.active || stackPickup.id != stackOriginalId,
-        )
+        // Original stack pickup must be collected once and enter respawn queue (not teleported randomly)
+        assertFalse("Collected permanent slot must be inactive during respawn delay", stackPickup.active)
+        assertEquals(stackOriginalId, stackPickup.id)
+        assertEquals(targetX, stackPickup.originX, 0.01f)
+        assertEquals(targetY, stackPickup.originY, 0.01f)
         assertTrue(
             "Tail/distant Gold Bar should not be collected by tail",
             tailPickup.active && tailPickup.id == tailOriginalId,
         )
         assertTrue("Match cash should include at least the $15 stack", world.matchStatistics.totalCashCollected >= 15L)
         assertTrue("Collected objects >= 1", world.matchStatistics.collectedObjectCount >= 1)
-        assertTrue(
-            "Population must remain maintained at or above target ($initialPop), was ${world.spawnManager.activeCount}",
-            world.spawnManager.activeCount >= initialPop,
-        )
         assertTrue(collectedStacks >= 1)
+
+        // Advance simulation past 0.6s respawn delay while player has moved clear -> exact same-spot respawn!
+        repeat(45) {
+            world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+        }
+        assertTrue("Permanent Cash Stack must reactivate after delay", stackPickup.active)
+        assertEquals(stackOriginalId, stackPickup.id)
+        assertEquals(targetX, stackPickup.x, 0.01f)
+        assertEquals(targetY, stackPickup.y, 0.01f)
+        assertEquals(MoneyPickupType.CASH_STACK, stackPickup.definition.type)
     }
 
     // =========================================================================
@@ -641,10 +656,13 @@ class GameFoundationTest {
         val world = GameWorld(random = Random(31))
         val engine = GameEngine(world = world)
         engine.camera.setViewportSize(1280, 720)
-        // Remove nearby pickups so boost mass test isn't skewed by random pickups
+        // Isolate pure boost physics from random pickups, NPC intercepts, and east wall impact
+        engine.applyConfig(GameConfig(combatConfig = CombatConfig(activeNpcCount = 0)))
         world.spawnManager.populateInitialWorld(desiredCount = 0, avoidX = 0f, avoidY = 0f, avoidRadius = 0f)
-        // Give player extra growth above initial weight so shrinking is clearly measurable
-        world.growthSystem.addGrowth(world.playerWorm, 120f)
+        world.playerWorm.reset(startX = 800f, startY = 4000f, startHeadingRadians = 0f, initialWeight = GameConstants.INITIAL_WORM_WEIGHT)
+        world.growthSystem.reset(world.playerWorm, GameConstants.INITIAL_WORM_WEIGHT)
+        // Give player extra growth above initial weight so shrinking is clearly measurable within safe arena runway
+        world.growthSystem.addGrowth(world.playerWorm, 70f)
         repeat(60) { engine.stepFixed() }
 
         val preBoostWeight = world.playerWorm.weight
@@ -946,6 +964,354 @@ class GameFoundationTest {
             )
         }
         assertTrue(bitmap.getPixel(640, 360) != 0)
+        bitmap.recycle()
+        scope.cancel()
+    }
+
+    // =========================================================================
+    // J. PHASE 5 — EXACT SAME-LOCATION RESPAWN (ALL 5 TYPES, NPC, OFF-CAMERA, CLEARANCE)
+    // =========================================================================
+
+    @Test
+    fun `all 5 denominations respawn at exact original coordinates for player, NPCs, off-camera, and defer when occupied`() {
+        val world = GameWorld(
+            config = WorldConfig(
+                moneySpawning = MoneySpawningConfig(
+                    targetPickupCount = 120,
+                    respawnDelaySeconds = 1.2f,
+                ),
+            ),
+            random = Random(314),
+        )
+        // Clear NPC interference during controlled slot checks except one deterministic NPC
+        world.npcPopulationManager.autoRespawnEnabled = false
+        for (i in 1 until world.npcWorms.size) {
+            world.npcWorms[i].eliminate()
+        }
+
+        // 1. Test all 5 denominations placed cleanly along player path + far off-camera corner
+        val slotRecords = MoneyPickupType.entries.mapIndexed { idx, type ->
+            val x = if (idx < 4) 1500f + idx * 140f else 7420f
+            val y = if (idx < 4) 4000f else 7380f
+            val pickup = world.spawnManager.spawnSpecificAt(type, x, y)!!
+            Triple(pickup, pickup.id, Pair(pickup.originX, pickup.originY))
+        }
+        val permanentSlotsBefore = world.spawnManager.pickupRegistry.permanentSlotCount
+
+        // Player collects the first 4 pickups sequentially; NPC #0 collects off-camera slot #4 at (7420, 7380)
+        for (idx in 0 until 4) {
+            val (pickup, _, pos) = slotRecords[idx]
+            world.playerWorm.reset(pos.first - 10f, pos.second, 0f, initialWeight = 120L)
+            repeat(6) {
+                world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+            }
+            assertFalse("${pickup.originDefinition.type} should become inactive on collection", pickup.active)
+        }
+
+        val (offCamPickup, offCamId, offCamPos) = slotRecords[4]
+        val collectorNpc = world.npcWorms[0]
+        collectorNpc.reset(offCamPos.first - 12f, offCamPos.second, 0f, initialWeight = 130L)
+        repeat(6) {
+            world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+        }
+        assertFalse("Off-camera pickup collected by NPC must go inactive", offCamPickup.active)
+
+        // Move both player & NPC safely away from all 5 origins and advance 1.3s (> 1.2s delay)
+        world.playerWorm.reset(3000f, 3000f, 0f, initialWeight = world.playerWorm.weight)
+        collectorNpc.reset(6000f, 6000f, 0f, initialWeight = collectorNpc.weight)
+        repeat(78) {
+            world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+        }
+
+        // Verify exact same slot, exact same ID, exact same coordinates, exact same denomination, zero duplicate slots
+        slotRecords.forEach { (pickup, expectedId, expectedPos) ->
+            assertTrue("Pickup $expectedId must reactivate after respawn timer", pickup.active)
+            assertFalse(pickup.collected)
+            assertEquals(expectedId, pickup.id)
+            assertEquals(expectedPos.first, pickup.x, 0.001f)
+            assertEquals(expectedPos.second, pickup.y, 0.001f)
+        }
+        assertEquals(offCamId, offCamPickup.id)
+        assertEquals(permanentSlotsBefore, world.spawnManager.pickupRegistry.permanentSlotCount)
+
+        // 2. Verify safe head-clearance deferral: hold player head right over pickup origin as timer expires
+        val guardedPickup = slotRecords[0].first
+        val guardedPos = slotRecords[0].third
+        world.playerWorm.reset(guardedPos.first - 8f, guardedPos.second, 0f, initialWeight = 120L)
+        repeat(3) { world.step(GameConstants.FIXED_TIMESTEP_SECONDS) }
+        assertFalse(guardedPickup.active)
+
+        // Hold head stationary over guardedPos via direct respawnManager updates for >1.2s
+        world.playerWorm.reset(guardedPos.first, guardedPos.second, 0f, initialWeight = 120L)
+        repeat(80) {
+            world.spawnManager.updateRespawns(GameConstants.FIXED_TIMESTEP_SECONDS, world.allWorms)
+        }
+        assertFalse("Pickup must defer reactivation while head occupies its radius", guardedPickup.active)
+        assertTrue(guardedPickup.waitingForClearance)
+
+        // Move head away and tick once -> pickup returns cleanly at exact origin
+        world.playerWorm.reset(guardedPos.first + 350f, guardedPos.second, 0f, initialWeight = 120L)
+        world.spawnManager.updateRespawns(GameConstants.FIXED_TIMESTEP_SECONDS, world.allWorms)
+        assertTrue("Pickup must reactivate immediately once head moves clear", guardedPickup.active)
+        assertEquals(guardedPos.first, guardedPickup.x, 0.001f)
+        assertEquals(guardedPos.second, guardedPickup.y, 0.001f)
+    }
+
+    // =========================================================================
+    // K. PHASE 5 — DEADLY SQUARE WORLD BOUNDARY (PLAYER + NPC)
+    // =========================================================================
+
+    @Test
+    fun `deadly world boundary eliminates player and NPCs on head contact without allowing crossing or body-only false kills`() {
+        val world = GameWorld(random = Random(515))
+        world.npcPopulationManager.autoRespawnEnabled = false
+
+        // 1. Body-only contact near boundary while head is safely inside must NOT eliminate
+        val safeHeadWorm = WormEntity(900L, "BodyWallSafe", "emerald_dash", false, startX = 280f, startY = 4000f, startHeadingRadians = 0f)
+        safeHeadWorm.segmentX[5] = GameConstants.BOUNDARY_COLLISION_INSET + 1f
+        safeHeadWorm.segmentY[5] = 4000f
+        assertFalse(world.worldBoundarySystem.isHeadTouchingBoundary(safeHeadWorm))
+
+        // 2. NPC head hitting top wall eliminates that NPC immediately and drops loot
+        val edgeNpc = world.npcWorms.first()
+        val npcMaxHeadBound = world.width - world.worldBoundarySystem.boundaryInset - edgeNpc.headRadius
+        edgeNpc.reset(4000f, world.worldBoundarySystem.boundaryInset + edgeNpc.headRadius + 4f, (-PI / 2.0).toFloat(), 140L)
+        repeat(4) { world.step(GameConstants.FIXED_TIMESTEP_SECONDS) }
+        assertFalse("NPC reaching square boundary must be eliminated", edgeNpc.isAlive)
+        assertTrue("NPC head must stay clamped within visible world boundary", edgeNpc.headY >= world.worldBoundarySystem.boundaryInset)
+
+        // 3. Player head hitting right boundary triggers elimination, stops movement/boost, preserves stats, and triggers GAME_OVER
+        world.playerWorm.reset(npcMaxHeadBound - 4f, 4000f, 0f, initialWeight = 220L)
+        world.playerWorm.isBoosting = true
+        world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+        world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+
+        assertFalse("Player head touching right perimeter must be eliminated", world.playerWorm.isAlive)
+        assertFalse("Player boost must disable immediately on boundary elimination", world.playerWorm.isBoosting)
+        assertEquals(0f, world.playerWorm.speed, 0.001f)
+        assertTrue("Player head must not cross outside arena boundary", world.playerWorm.headX <= world.width - world.worldBoundarySystem.boundaryInset)
+        assertEquals(MatchPhaseStatus.GAME_OVER, world.matchManager.status)
+    }
+
+    // =========================================================================
+    // L. PHASE 5 — 7 NPC PERSONALITIES, INTELLIGENCE, FAIRNESS & AVOIDANCE
+    // =========================================================================
+
+    @Test
+    fun `all 7 npc personalities spawn cleanly, move continuously without freezing, and show distinct decision profiles`() {
+        val world = GameWorld(random = Random(620))
+        val engine = GameEngine(world = world)
+        engine.camera.setViewportSize(1280, 720)
+        engine.applyConfig(
+            GameConfig(
+                combatConfig = CombatConfig(
+                    activeNpcCount = 8,
+                    npcDifficulty = NPCDifficulty.NORMAL,
+                ),
+            ),
+        )
+
+        val npcs = world.npcPopulationManager.npcs
+        assertEquals(8, npcs.size)
+        val presentPersonalities = npcs.map { it.personality }.toSet()
+        assertEquals(
+            "All 7 distinct NPC personalities must be active in arena",
+            NPCPersonality.entries.toSet(),
+            presentPersonalities,
+        )
+
+        // Verify unique ownerIds, distinct starting headings/positions, and player separation
+        assertEquals(npcs.size, npcs.map { it.ownerId }.toSet().size)
+        npcs.forEach { npc ->
+            val distFromPlayer = hypot(npc.worm.headX - world.playerWorm.headX, npc.worm.headY - world.playerWorm.headY)
+            assertTrue("NPC ${npc.worm.displayName} must not spawn on player", distFromPlayer > 600f)
+        }
+
+        // Run 120 ticks (2 seconds): verify every alive NPC moves continuously on every step (never stalls during AI ticks)
+        val startPositions = npcs.map { it.worm.headX to it.worm.headY }
+        repeat(120) {
+            val prevPositions = npcs.map { it.worm.headX to it.worm.headY }
+            engine.stepFixed(GameConstants.FIXED_TIMESTEP_SECONDS)
+            npcs.forEachIndexed { idx, npc ->
+                if (npc.isAlive) {
+                    val stepDist = hypot(npc.worm.headX - prevPositions[idx].first, npc.worm.headY - prevPositions[idx].second)
+                    assertTrue(
+                        "NPC ${npc.worm.displayName} must never become stationary (stepDist=$stepDist)",
+                        stepDist > GameConstants.DEFAULT_WORM_SPEED * GameConstants.FIXED_TIMESTEP_SECONDS * 0.85f,
+                    )
+                }
+            }
+        }
+
+        // Verify independent movement paths (curved tactics can reduce Euclidean chord, so check actual travelled distance + heading divergence)
+        val travelledDistances = npcs.map { it.worm.totalDistanceTravelled }
+        assertTrue("All NPCs must travel continuously across path", travelledDistances.all { it > 550f })
+        val headings = npcs.map { it.worm.headingRadians }
+        assertTrue("NPCs must diverge across independent headings", headings.toSet().size >= 5)
+
+        // Verify controlled scenario differences between personalities without stacking NPCs on top of each other:
+        world.spawnManager.populateInitialWorld(desiredCount = 0, avoidX = 0f, avoidY = 0f, avoidRadius = 0f)
+        val controller = world.npcPopulationManager.controller
+
+        val collector = npcs.first { it.personality == NPCPersonality.COLLECTOR }
+        val defender = npcs.first { it.personality == NPCPersonality.DEFENDER }
+        val aggressor = npcs.first { it.personality == NPCPersonality.AGGRESSOR }
+        val trapper = npcs.first { it.personality == NPCPersonality.TRAPPER }
+        val explorer = npcs.first { it.personality == NPCPersonality.EXPLORER }
+
+        // Explorer with open arena explores via independent waypoint
+        explorer.resetAt(4000f, 4000f, 0f, weight = 140L)
+        controller.forceEvaluateAll(listOf(explorer), listOf(explorer.worm), world.spawnManager, world.regionManager)
+        assertEquals(NPCMode.EXPLORE, explorer.currentMode)
+
+        // Collector with a nearby Gold Bar prioritizes SEEK_CASH
+        val goldBar = world.spawnManager.spawnSpecificAt(MoneyPickupType.GOLD_BAR, 4260f, 3960f)!!
+        collector.resetAt(4000f, 4000f, 0f, weight = 140L)
+        world.playerWorm.reset(4220f, 4090f, 0.2f, initialWeight = 165L)
+        controller.forceEvaluateAll(listOf(collector), listOf(collector.worm, world.playerWorm), world.spawnManager, world.regionManager)
+        assertTrue(goldBar.active)
+        assertEquals(NPCMode.SEEK_CASH, collector.currentMode)
+
+        // Defender with a close larger rival prioritizes EVADE_THREAT
+        defender.resetAt(4000f, 4000f, 0f, weight = 140L)
+        world.playerWorm.reset(4165f, 4030f, 3.0f, initialWeight = 420L)
+        controller.forceEvaluateAll(listOf(defender), listOf(defender.worm, world.playerWorm), world.spawnManager, world.regionManager)
+        assertEquals(NPCMode.EVADE_THREAT, defender.currentMode)
+
+        // Aggressor & Trapper with size advantage and vulnerable rival cruising ahead engage ATTACK_INTERCEPT / TRAP_MANEUVER
+        world.playerWorm.reset(4420f, 4120f, 0.3f, initialWeight = 130L)
+        aggressor.resetAt(4000f, 4000f, 0f, weight = 260L)
+        trapper.resetAt(4000f, 4000f, 0f, weight = 260L)
+        trapper.worm.applyGrowthState(0.35f, 32)
+        controller.forceEvaluateAll(listOf(aggressor), listOf(aggressor.worm, world.playerWorm), world.spawnManager, world.regionManager)
+        controller.forceEvaluateAll(listOf(trapper), listOf(trapper.worm, world.playerWorm), world.spawnManager, world.regionManager)
+        assertTrue(
+            "Aggressor/Trapper should prioritize tactical offense or interception differently from Defender",
+            aggressor.currentMode == NPCMode.ATTACK_INTERCEPT || trapper.currentMode == NPCMode.TRAP_MANEUVER,
+        )
+        assertTrue(
+            "Personalities should exhibit genuinely distinct modes",
+            setOf(collector.currentMode, defender.currentMode, aggressor.currentMode, trapper.currentMode, explorer.currentMode).size >= 3,
+        )
+    }
+
+    @Test
+    fun `npc predictive boundary avoidance, collision avoidance, and fair mass-consuming boost work accurately`() {
+        val world = GameWorld(random = Random(707))
+        val controller = world.npcPopulationManager.controller
+
+        // 1. Boundary avoidance turns NPC safely inward before hitting deadly perimeter
+        val borderNpc = world.npcPopulationManager.npcs.first()
+        borderNpc.resetAt(
+            startX = 7760f,
+            startY = 4000f,
+            startHeadingRadians = 0f, // heading directly toward east boundary
+            weight = 150L,
+        )
+        repeat(45) {
+            world.step(GameConstants.FIXED_TIMESTEP_SECONDS)
+        }
+        assertTrue("Smart NPC must detect boundary and survive via inward steering", borderNpc.isAlive)
+        assertTrue(
+            "NPC heading should turn away from east wall (+X), heading=${borderNpc.worm.headingRadians}",
+            abs(borderNpc.worm.headingRadians) > 0.7f,
+        )
+
+        // 2. NPC boosting consumes mass fairly and obeys exact minimum weight cutoff
+        val boostNpc = world.npcPopulationManager.npcs[1]
+        boostNpc.resetAt(3000f, 3000f, 0f, weight = 105L)
+        repeat(40) {
+            boostNpc.boostController.updateBoost(
+                worm = boostNpc.worm,
+                boostRequested = true,
+                growthSystem = world.growthSystem,
+                dtSeconds = GameConstants.FIXED_TIMESTEP_SECONDS,
+            )
+            boostNpc.worm.step(GameConstants.FIXED_TIMESTEP_SECONDS, world.width, world.height)
+            world.growthSystem.update(boostNpc.worm, GameConstants.FIXED_TIMESTEP_SECONDS)
+        }
+        assertTrue("NPC boost must consume weight fairly", boostNpc.worm.weight < 105L)
+        repeat(300) {
+            boostNpc.boostController.updateBoost(
+                worm = boostNpc.worm,
+                boostRequested = true,
+                growthSystem = world.growthSystem,
+                dtSeconds = GameConstants.FIXED_TIMESTEP_SECONDS,
+            )
+        }
+        assertEquals(GameConstants.MIN_WORM_WEIGHT_FOR_BOOST, boostNpc.worm.weight)
+        assertFalse("NPC boost must cut off fairly at minimum boost weight", boostNpc.worm.isBoosting)
+
+        // 3. Awareness fairness: an opponent 4000 units away is NOT seen by bounded scanner
+        val farWorm = world.npcPopulationManager.npcs[2]
+        farWorm.resetAt(1200f, 1200f, 0f, weight = 140L)
+        world.playerWorm.reset(6800f, 6800f, 0f, initialWeight = 500L)
+        controller.forceEvaluateAll(listOf(farWorm), world.allWorms, world.spawnManager, world.regionManager)
+        assertTrue("Distant player beyond awarenessRadius must not overwrite NPC opponent target", farWorm.aiState.targetOpponentId != world.playerWorm.ownerId)
+    }
+
+    @Test
+    fun `full npc population, 600 pickups, combat, leaderboard, and 1280x720 rendering sustain smooth performance`() {
+        val scope = CoroutineScope(Job() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(tempFolder.newFolder(), "phase5_perf.preferences_pb") },
+        )
+        val repo = DataStoreSettingsRepository(dataStore)
+        val skinManager = SkinManager(repo)
+        val arenaThemeManager = ArenaThemeManager(repo)
+
+        val world = GameWorld(
+            config = WorldConfig(moneySpawning = MoneySpawningConfig(targetPickupCount = 600)),
+            random = Random(2027),
+        )
+        val engine = GameEngine(world = world)
+        engine.camera.setViewportSize(1280, 720)
+        engine.applyConfig(
+            GameConfig(
+                graphicsQuality = GraphicsQuality.HIGH,
+                selectedArenaThemeId = arenaThemeManager.themes.first().id,
+                combatConfig = CombatConfig(
+                    activeNpcCount = GameConstants.MAX_ACTIVE_NPCS,
+                    npcDifficulty = NPCDifficulty.HARD,
+                ),
+            ),
+        )
+        assertEquals(GameConstants.MAX_ACTIVE_NPCS, world.npcWorms.size)
+
+        val renderer = GameRenderer()
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val startNanos = System.nanoTime()
+        // Run 180 fixed ticks (3 simulated seconds) with full 10 AI NPCs + 600 pickups + periodic Canvas draws
+        for (tick in 0 until 180) {
+            engine.stepFixed(GameConstants.FIXED_TIMESTEP_SECONDS)
+            if (tick % 3 == 0) {
+                renderer.render(
+                    canvas = canvas,
+                    world = world,
+                    camera = engine.camera,
+                    config = GameConfig(
+                        graphicsQuality = GraphicsQuality.HIGH,
+                        selectedArenaThemeId = arenaThemeManager.themes.first().id,
+                    ),
+                    arenaTheme = arenaThemeManager.themes.first(),
+                    playerSkin = skinManager.previewSkins.first(),
+                    skinResolver = skinManager::getSkinById,
+                )
+            }
+        }
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        val board = world.leaderboardManager.buildLeaderboard(world.allWorms)
+        assertTrue("Leaderboard must stay populated and sorted descending", board.isNotEmpty())
+        for (i in 0 until board.size - 1) {
+            assertTrue(board[i].weight >= board[i + 1].weight)
+        }
+        assertTrue("Sky Blue rendered viewport pixel must remain valid & opaque", bitmap.getPixel(640, 360) != 0)
+        assertTrue("3-second 10-NPC + 600-pickup + 60-render stress burst took ${elapsedMs}ms (expected < 10000ms)", elapsedMs < 10_000L)
+
         bitmap.recycle()
         scope.cancel()
     }

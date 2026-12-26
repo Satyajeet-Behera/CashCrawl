@@ -18,7 +18,7 @@
     <string name="home_play_subtitle">Enter Arena</string>
     <string name="home_wardrobe_button">WARDROBE</string>
     <string name="home_settings_button">SETTINGS</string>
-    <string name="home_phase_badge">PHASE 4 • COMBAT ARENA</string>
+    <string name="home_phase_badge">PHASE 5 • SMART ARENA</string>
 
     <!-- Game Screen -->
     <string name="game_status_live">LIVE ARENA</string>
@@ -91,6 +91,6 @@
     <string name="settings_privacy_desc">Offline-first local storage notice (Placeholder)</string>
     <string name="settings_privacy_dialog_body">CASH CRAWL stores your preferences locally on your device using Android DataStore. No personal data is collected, transmitted, or shared. A full Google Play Store privacy policy URL will be linked prior to release.</string>
     <string name="settings_about_title">About CASH CRAWL</string>
-    <string name="settings_about_desc">Version 1.0 • Phase 4 Combat &amp; Touch</string>
+    <string name="settings_about_desc">Version 1.0 • Phase 5 Smart Arena AI</string>
     <string name="settings_about_dialog_body">CASH CRAWL is an original single-player 2D arcade worm survival and money collection game built natively for Android with Kotlin, Jetpack Compose, and SurfaceView Canvas rendering.</string>
 </resources>

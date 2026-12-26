@@ -40,6 +40,7 @@ class CashCrawlUiAndNavigationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("wardrobe_arena_grid").assertIsDisplayed()
         composeRule.onNodeWithTag("arena_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("arena_card_sky_blue").assertIsDisplayed()
         composeRule.onNodeWithTag("arena_card_emerald_green").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("wardrobe_back_button").performClick()

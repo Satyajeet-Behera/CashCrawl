@@ -58,7 +58,7 @@ class LootDropManager(
             val dropX = anchorX + cos(scatterAngle) * scatterDist
             val dropY = anchorY + sin(scatterAngle) * scatterDist
 
-            val pickup = spawnManager.spawnSpecificAt(pickedType, dropX, dropY) ?: break
+            val pickup = spawnManager.spawnDroppedLootAt(pickedType, dropX, dropY) ?: break
             spawned++
             remaining = (remaining - pickup.definition.cashValue).coerceAtLeast(0L)
         }

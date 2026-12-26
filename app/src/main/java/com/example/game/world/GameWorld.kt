@@ -2,7 +2,6 @@ package com.example.game.world
 
 import com.example.data.GraphicsQuality
 import com.example.data.PlayerPreferences
-import com.example.game.ai.TestNPCController
 import com.example.game.combat.CollisionEvent
 import com.example.game.combat.CollisionSystem
 import com.example.game.combat.EliminationSystem
@@ -14,21 +13,23 @@ import com.example.game.core.GameConstants
 import com.example.game.entities.WormEntity
 import com.example.game.entities.WormGrowthSystem
 import com.example.game.leaderboard.LeaderboardManager
-import com.example.game.match.MatchManager
 import com.example.game.match.MatchPhaseStatus
 import com.example.game.match.MatchStatistics
+import com.example.game.match.MatchManager
 import com.example.game.money.CollectionTickSummary
 import com.example.game.money.MoneyCollectionSystem
 import com.example.game.money.MoneyPickupDefinition
 import com.example.game.money.MoneySpawnManager
 import com.example.game.money.PickupVisualEffect
 import com.example.game.money.PlayerMatchStatistics
+import com.example.game.systems.NPCPopulationManager
+import com.example.game.systems.NPCSpawnManager
 import kotlin.random.Random
 
 /**
- * Pure Kotlin representation of the Cash Crawl 8,000 x 8,000 square arena, player & test NPC worms,
- * spatially partitioned money spawning/collection, combat collision/elimination, dropped loot,
- * live leaderboard, and match statistics.
+ * Pure Kotlin representation of the Cash Crawl 8,000 x 8,000 square arena, player & multi-personality AI NPCs,
+ * spatially partitioned money spawning, exact same-location respawning, deadly square world boundary,
+ * ownership-aware combat collision/elimination, dropped loot, live leaderboard, and match statistics.
  */
 class GameWorld(
     val config: WorldConfig = WorldConfig(),
@@ -61,13 +62,21 @@ class GameWorld(
         random = random,
     )
 
+    val worldBoundarySystem: WorldBoundarySystem = WorldBoundarySystem(
+        worldWidth = width,
+        worldHeight = height,
+        boundaryInset = GameConstants.BOUNDARY_COLLISION_INSET,
+    )
+
     val growthSystem: WormGrowthSystem = WormGrowthSystem(config = config.wormGrowth)
     val collectionSystem: MoneyCollectionSystem = MoneyCollectionSystem()
     val matchStatistics: PlayerMatchStatistics = PlayerMatchStatistics(config.wormGrowth.initialWeight)
     val matchManager: MatchManager = MatchManager(config.wormGrowth.initialWeight)
     val leaderboardManager: LeaderboardManager = LeaderboardManager()
 
-    val testNpcController: TestNPCController = TestNPCController()
+    val npcPopulationManager: NPCPopulationManager = NPCPopulationManager(
+        spawnManager = NPCSpawnManager(random = Random(random.nextLong())),
+    )
     val npcWorms: MutableList<WormEntity> = ArrayList()
     val allWorms: MutableList<WormEntity> = ArrayList()
 
@@ -80,6 +89,7 @@ class GameWorld(
     )
 
     private val tickCollisionEvents: MutableList<CollisionEvent> = ArrayList(16)
+    private val tickBoundaryVictims: MutableList<WormEntity> = ArrayList(8)
     private val reusableCollectionSummary = CollectionTickSummary()
 
     val lastTickSummary: CollectionTickSummary = CollectionTickSummary()
@@ -105,16 +115,6 @@ class GameWorld(
     )
 
     init {
-        npcWorms.addAll(
-            testNpcController.createTestNpcs(
-                count = GameConstants.TEST_NPC_COUNT,
-                worldCenterX = centerX,
-                worldCenterY = centerY,
-                growthSystem = growthSystem,
-            ),
-        )
-        allWorms.add(playerWorm)
-        allWorms.addAll(npcWorms)
         reset(skinId = playerWorm.skinId)
     }
 
@@ -123,6 +123,26 @@ class GameWorld(
         spawnManager.config = gameConfig.moneySpawning
         collisionSystem.config = gameConfig.combatConfig
         eliminationSystem.lootDropManager.config = gameConfig.combatConfig
+        npcPopulationManager.controller.boostConfig = gameConfig.boostConfig
+        npcPopulationManager.controller.boostEnabled = gameConfig.combatConfig.npcBoostEnabled
+        npcPopulationManager.autoRespawnEnabled = gameConfig.combatConfig.npcAutoRespawn
+
+        val prevCount = npcPopulationManager.targetActiveCount
+        npcPopulationManager.configure(
+            desiredCount = gameConfig.combatConfig.activeNpcCount,
+            newDifficulty = gameConfig.combatConfig.npcDifficulty,
+        )
+        if (gameConfig.combatConfig.activeNpcCount != prevCount && worldTimeSeconds < 0.25f) {
+            npcPopulationManager.resetPopulation(
+                playerWorm = playerWorm,
+                growthSystem = growthSystem,
+                worldWidth = width,
+                worldHeight = height,
+                boundaryInset = worldBoundarySystem.boundaryInset,
+                outAllWorms = allWorms,
+                outNpcWorms = npcWorms,
+            )
+        }
 
         val desiredCount = gameConfig.moneySpawning.effectiveTargetCount(gameConfig.graphicsQuality)
         spawnManager.setTargetPopulation(
@@ -152,12 +172,16 @@ class GameWorld(
             matchManager.advanceTime(dtSeconds)
         }
 
-        // 1. Update predictable test NPC steering
-        testNpcController.updateSteering(
-            npcs = npcWorms,
+        // 1. Update intelligent 7-personality NPC AI brains, continuous steering, and fair boost
+        npcPopulationManager.updateAI(
+            dtSeconds = dtSeconds,
+            allWorms = allWorms,
+            moneySpawnManager = spawnManager,
+            regionManager = regionManager,
+            growthSystem = growthSystem,
             worldWidth = width,
             worldHeight = height,
-            worldTimeSeconds = worldTimeSeconds,
+            boundaryInset = worldBoundarySystem.boundaryInset,
         )
 
         // 2. Step all alive worms continuously
@@ -172,7 +196,7 @@ class GameWorld(
             }
         }
 
-        // 3. Collect money for alive worms (player records match statistics, NPCs also grow & respawn loot)
+        // 3. Collect money for alive worms (player & NPCs use identical collection & slot rules)
         for (i in allWorms.indices) {
             val worm = allWorms[i]
             if (!worm.isAlive) continue
@@ -199,7 +223,10 @@ class GameWorld(
             }
         }
 
-        // 4. Smoothly interpolate growth/shrinkage along path history for all alive worms
+        // 4. Advance world-wide permanent same-location money respawns (independent of camera bounds)
+        spawnManager.updateRespawns(dtSeconds, allWorms)
+
+        // 5. Smoothly interpolate growth/shrinkage along path history for all alive worms
         for (i in allWorms.indices) {
             val worm = allWorms[i]
             if (worm.isAlive) {
@@ -208,25 +235,57 @@ class GameWorld(
         }
         matchStatistics.syncCurrentWeight(playerWorm.weight)
 
-        // 5. Ownership-aware combat collision detection & elimination resolution
+        // 6. Deadly square world boundary detection (head touching/reaching perimeter eliminates worm)
+        val rankBeforeCombat = leaderboardManager.getPlayerCurrentRank(allWorms)
+        worldBoundarySystem.detectBoundaryCollisions(allWorms, tickBoundaryVictims)
+        if (tickBoundaryVictims.isNotEmpty()) {
+            eliminationSystem.processBoundaryEliminations(
+                boundaryVictims = tickBoundaryVictims,
+                spawnManager = spawnManager,
+                worldWidth = width,
+                worldHeight = height,
+                boundaryInset = worldBoundarySystem.boundaryInset,
+                onEliminationEffect = ::triggerEliminationEffect,
+                outSummary = lastEliminationSummary,
+            )
+        }
+
+        // 7. Ownership-aware worm-to-worm combat collision detection & elimination resolution
         collisionSystem.detectCollisions(allWorms, tickCollisionEvents)
         if (tickCollisionEvents.isNotEmpty()) {
-            val rankAtElimination = leaderboardManager.getPlayerCurrentRank(allWorms)
             eliminationSystem.processEvents(
                 events = tickCollisionEvents,
                 spawnManager = spawnManager,
                 onEliminationEffect = ::triggerEliminationEffect,
                 outSummary = lastEliminationSummary,
+                resetSummaryFirst = false,
             )
+        }
+
+        if (lastEliminationSummary.totalEliminations > 0) {
             if (lastEliminationSummary.npcEliminationsByPlayer > 0) {
                 matchManager.recordPlayerKills(lastEliminationSummary.npcEliminationsByPlayer)
             }
             if (lastEliminationSummary.playerEliminated) {
-                matchManager.endMatchOnPlayerElimination(rankAtElimination)
+                matchManager.endMatchOnPlayerElimination(rankBeforeCombat)
             }
+            npcPopulationManager.onEliminationsProcessed()
         }
 
-        // 6. Animate spawn pop-ins, collection rings & elimination bursts
+        // 8. Bounded safe NPC replacement respawning (respects active cap & player safety clearance)
+        if (matchManager.status != MatchPhaseStatus.GAME_OVER) {
+            npcPopulationManager.updateRespawnQueue(
+                dtSeconds = dtSeconds,
+                allWorms = allWorms,
+                playerWorm = playerWorm,
+                growthSystem = growthSystem,
+                worldWidth = width,
+                worldHeight = height,
+                boundaryInset = worldBoundarySystem.boundaryInset,
+            )
+        }
+
+        // 9. Animate spawn pop-ins, collection rings & elimination bursts
         spawnManager.updateSpawnAnimations(dtSeconds)
         for (i in visualEffects.indices) {
             if (visualEffects[i].active) {
@@ -266,17 +325,21 @@ class GameWorld(
             initialWeight = config.wormGrowth.initialWeight,
         )
         growthSystem.reset(playerWorm, config.wormGrowth.initialWeight)
-        testNpcController.resetNpcs(
-            npcs = npcWorms,
-            worldCenterX = centerX,
-            worldCenterY = centerY,
+        npcPopulationManager.resetPopulation(
+            playerWorm = playerWorm,
             growthSystem = growthSystem,
+            worldWidth = width,
+            worldHeight = height,
+            boundaryInset = worldBoundarySystem.boundaryInset,
+            outAllWorms = allWorms,
+            outNpcWorms = npcWorms,
         )
         matchStatistics.reset(config.wormGrowth.initialWeight)
         matchManager.reset(config.wormGrowth.initialWeight)
         lastTickSummary.reset()
         lastEliminationSummary.reset()
         tickCollisionEvents.clear()
+        tickBoundaryVictims.clear()
         for (i in visualEffects.indices) {
             visualEffects[i].clear()
         }

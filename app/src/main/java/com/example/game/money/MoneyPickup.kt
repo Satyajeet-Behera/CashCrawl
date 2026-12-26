@@ -1,8 +1,10 @@
 package com.example.game.money
 
 /**
- * Pooled world collectible entity representing any Cash Crawl money denomination.
- * Mutated in-place inside [MoneySpawnManager]'s object pool to avoid runtime GC churn.
+ * Pooled world collectible entity representing either:
+ * 1. A permanent world pickup slot whose [originX], [originY], [originDefinition], and [id]
+ *    are preserved permanently across collections so it respawns at the exact same location.
+ * 2. A temporary dropped-loot pickup spawned upon worm elimination.
  */
 class MoneyPickup(
     val slotIndex: Int,
@@ -13,6 +15,15 @@ class MoneyPickup(
         internal set
     val type: MoneyPickupType
         get() = definition.type
+
+    var originDefinition: MoneyPickupDefinition = MoneyPickupCatalog.GOLD_COIN
+        internal set
+    var originX: Float = 0f
+        internal set
+    var originY: Float = 0f
+        internal set
+    var isPermanentWorldSlot: Boolean = false
+        internal set
 
     var x: Float = 0f
         internal set
@@ -29,8 +40,50 @@ class MoneyPickup(
         internal set
     var collected: Boolean = false
         internal set
+    var respawnTimerSeconds: Float = 0f
+        internal set
+    var waitingForClearance: Boolean = false
+        internal set
 
-    internal fun activate(
+    internal fun activatePermanent(
+        pickupId: Long,
+        pickupDefinition: MoneyPickupDefinition,
+        worldX: Float,
+        worldY: Float,
+        rotationRad: Float,
+        phase: Float,
+        initialScale: Float = 1f,
+    ) {
+        id = pickupId
+        originDefinition = pickupDefinition
+        originX = worldX
+        originY = worldY
+        isPermanentWorldSlot = true
+
+        definition = pickupDefinition
+        x = worldX
+        y = worldY
+        rotationRadians = rotationRad
+        animPhase = phase
+        spawnProgress = initialScale.coerceIn(0.1f, 1f)
+        active = true
+        collected = false
+        respawnTimerSeconds = 0f
+        waitingForClearance = false
+    }
+
+    internal fun reactivateAtOrigin(initialScale: Float = 0.15f) {
+        definition = originDefinition
+        x = originX
+        y = originY
+        spawnProgress = initialScale.coerceIn(0.1f, 1f)
+        active = true
+        collected = false
+        respawnTimerSeconds = 0f
+        waitingForClearance = false
+    }
+
+    internal fun activateTemporaryLoot(
         pickupId: Long,
         pickupDefinition: MoneyPickupDefinition,
         worldX: Float,
@@ -40,6 +93,11 @@ class MoneyPickup(
         initialScale: Float = 0.15f,
     ) {
         id = pickupId
+        originDefinition = pickupDefinition
+        originX = worldX
+        originY = worldY
+        isPermanentWorldSlot = false
+
         definition = pickupDefinition
         x = worldX
         y = worldY
@@ -48,6 +106,8 @@ class MoneyPickup(
         spawnProgress = initialScale.coerceIn(0.1f, 1f)
         active = true
         collected = false
+        respawnTimerSeconds = 0f
+        waitingForClearance = false
     }
 
     internal fun markCollected(): Boolean {
@@ -60,5 +120,8 @@ class MoneyPickup(
     internal fun deactivate() {
         active = false
         collected = false
+        isPermanentWorldSlot = false
+        respawnTimerSeconds = 0f
+        waitingForClearance = false
     }
 }

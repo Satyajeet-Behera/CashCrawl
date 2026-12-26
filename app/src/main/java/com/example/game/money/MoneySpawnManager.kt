@@ -2,16 +2,24 @@ package com.example.game.money
 
 import com.example.game.core.GameConstants
 import com.example.game.core.MoneySpawningConfig
+import com.example.game.entities.WormEntity
+import com.example.game.world.PickupRespawnManager
+import com.example.game.world.WorldPickupRegistry
 import com.example.game.world.WorldRegionManager
 import kotlin.math.PI
 import kotlin.random.Random
 
 /**
- * Manages object-pooled collectible money spawning and automatic world-wide replacement
- * across all spatial regions of the 8,000 x 8,000 arena.
+ * Manages object-pooled permanent world collectible slots and temporary dropped loot across
+ * the 8,000 x 8,000 arena.
  *
- * Designed with zero per-frame allocations and full future NPC compatibility:
- * any worm collection goes through the central pool + [WorldRegionManager].
+ * Phase 5 Permanent Respawn Rule:
+ * - Permanent world pickups retain their slot, unique pickup ID, original coordinates (originX, originY),
+ *   and original denomination/growth value across collections.
+ * - Collecting a permanent pickup schedules [PickupRespawnManager] so it reappears at the EXACT same
+ *   world location after [MoneySpawningConfig.respawnDelaySeconds] (with head-clearance deferral).
+ * - Temporary elimination dropped loot uses a separate slot lifecycle so it never interferes with
+ *   permanent world-slot respawning.
  */
 class MoneySpawnManager(
     val regionManager: WorldRegionManager,
@@ -23,7 +31,13 @@ class MoneySpawnManager(
     private val freeSlots = IntArray(maxCapacity)
     private var freeTop: Int = 0
 
-    // Tracks slots currently animating pop-in scale (0.15 -> 1.0) to avoid iterating the whole pool
+    val pickupRegistry = WorldPickupRegistry(maxCapacity = maxCapacity)
+    val respawnManager = PickupRespawnManager(
+        respawnDelaySeconds = config.respawnDelaySeconds,
+        maxCapacity = maxCapacity,
+    )
+
+    // Tracks slots currently animating pop-in scale (0.15 -> 1.0) without iterating the whole pool
     private val poppingSlots = IntArray(maxCapacity)
     private var poppingCount: Int = 0
 
@@ -39,6 +53,9 @@ class MoneySpawnManager(
 
     private fun resetPoolState() {
         regionManager.clear()
+        pickupRegistry.clear()
+        respawnManager.clear()
+        respawnManager.respawnDelaySeconds = config.respawnDelaySeconds
         freeTop = maxCapacity
         for (i in 0 until maxCapacity) {
             pool[i].deactivate()
@@ -55,8 +72,19 @@ class MoneySpawnManager(
     fun setTargetPopulation(desiredCount: Int, avoidX: Float, avoidY: Float, avoidRadius: Float) {
         val clamped = desiredCount.coerceIn(1, maxCapacity)
         targetPopulation = clamped
-        if (activeCount < targetPopulation) {
-            maintainPopulation(avoidX, avoidY, avoidRadius)
+        respawnManager.respawnDelaySeconds = config.respawnDelaySeconds
+        while (pickupRegistry.permanentSlotCount < targetPopulation && freeTop > 0) {
+            val chosenRegion = pickLeastPopulatedCandidateRegion()
+            if (spawnInsideRegion(
+                    regionIndex = chosenRegion,
+                    avoidX = avoidX,
+                    avoidY = avoidY,
+                    avoidRadius = avoidRadius,
+                    immediateFullScale = false,
+                ) == null
+            ) {
+                break
+            }
         }
     }
 
@@ -67,10 +95,10 @@ class MoneySpawnManager(
         avoidRadius: Float = GameConstants.DEFAULT_HEAD_RADIUS,
     ) {
         resetPoolState()
-        targetPopulation = desiredCount.coerceIn(1, maxCapacity)
+        targetPopulation = desiredCount.coerceIn(0, maxCapacity)
+        if (targetPopulation <= 0) return
 
         val regions = regionManager.regionCount
-        // Guarantee balanced coverage across every sector of the 8,000 x 8,000 world
         val basePerRegion = targetPopulation / regions
         val remainder = targetPopulation % regions
 
@@ -86,7 +114,6 @@ class MoneySpawnManager(
             }
         }
 
-        // Distribute remainder across shuffled regions
         if (remainder > 0) {
             val indices = IntArray(regions) { it }
             for (i in regions - 1 downTo 1) {
@@ -108,38 +135,48 @@ class MoneySpawnManager(
     }
 
     /**
-     * Spawns a single replacement collectible anywhere across the world's sparse sectors,
-     * completely independent of the current camera viewport.
+     * Handles post-collection lifecycle:
+     * - Removes from spatial grid and decrements active count.
+     * - Permanent world slots keep their fixed slot, ID, origin coordinates, and denomination,
+     *   entering [PickupRespawnManager] for exact-location reactivation.
+     * - Temporary dropped loot returns its slot cleanly to the pool.
      */
-    fun spawnReplacement(
-        avoidX: Float,
-        avoidY: Float,
-        avoidRadius: Float,
-    ): MoneyPickup? {
-        if (activeCount >= maxCapacity || freeTop <= 0) return null
-
-        val chosenRegion = pickLeastPopulatedCandidateRegion()
-        return spawnInsideRegion(
-            regionIndex = chosenRegion,
-            avoidX = avoidX,
-            avoidY = avoidY,
-            avoidRadius = avoidRadius,
-            immediateFullScale = false,
-        )
-    }
-
-    fun maintainPopulation(
-        avoidX: Float,
-        avoidY: Float,
-        avoidRadius: Float,
-    ) {
-        while (activeCount < targetPopulation && freeTop > 0) {
-            if (spawnReplacement(avoidX, avoidY, avoidRadius) == null) break
+    fun handlePickupCollected(pickup: MoneyPickup) {
+        val slot = pickup.slotIndex
+        regionManager.remove(slot)
+        if (activeCount > 0) {
+            activeCount--
+        }
+        if (pickup.isPermanentWorldSlot) {
+            respawnManager.respawnDelaySeconds = config.respawnDelaySeconds
+            respawnManager.scheduleRespawn(pickup)
+        } else {
+            recycleTemporaryPickup(pickup)
         }
     }
 
     /**
-     * Deterministic spawn helper for tests or special world events.
+     * Reactivates an existing permanent world pickup at its exact original location,
+     * ID, and denomination once its respawn timer has elapsed and position is clear.
+     */
+    fun reactivatePermanentPickup(pickup: MoneyPickup) {
+        if (!pickup.isPermanentWorldSlot || pickup.active) return
+        val slot = pickup.slotIndex
+        pickup.reactivateAtOrigin(initialScale = 0.15f)
+        regionManager.insert(pickup)
+        activeCount++
+        if (poppingCount < maxCapacity) {
+            poppingSlots[poppingCount++] = slot
+        }
+    }
+
+    fun updateRespawns(dtSeconds: Float, aliveWorms: List<WormEntity>) {
+        respawnManager.respawnDelaySeconds = config.respawnDelaySeconds
+        respawnManager.update(dtSeconds, aliveWorms, this)
+    }
+
+    /**
+     * Deterministic spawn helper for placing a permanent world pickup at specific coordinates.
      */
     fun spawnSpecificAt(
         type: MoneyPickupType,
@@ -151,7 +188,7 @@ class MoneySpawnManager(
             ?: MoneyPickupCatalog.definitionFor(type)
         val clampedX = worldX.coerceIn(config.boundaryPadding, regionManager.worldWidth - config.boundaryPadding)
         val clampedY = worldY.coerceIn(config.boundaryPadding, regionManager.worldHeight - config.boundaryPadding)
-        return activateSlot(
+        return activatePermanentSlot(
             def = def,
             worldX = clampedX,
             worldY = clampedY,
@@ -160,17 +197,47 @@ class MoneySpawnManager(
     }
 
     /**
-     * Releases a collected pickup back to the object pool and removes it from spatial cells.
+     * Spawns temporary dropped loot upon worm elimination without overwriting permanent world slots.
      */
-    fun recyclePickup(pickup: MoneyPickup) {
+    fun spawnDroppedLootAt(
+        type: MoneyPickupType,
+        worldX: Float,
+        worldY: Float,
+    ): MoneyPickup? {
+        if (freeTop <= 0) return null
+        val def = config.definitions.firstOrNull { it.type == type }
+            ?: MoneyPickupCatalog.definitionFor(type)
+        val clampedX = worldX.coerceIn(config.boundaryPadding, regionManager.worldWidth - config.boundaryPadding)
+        val clampedY = worldY.coerceIn(config.boundaryPadding, regionManager.worldHeight - config.boundaryPadding)
+        val slot = freeSlots[--freeTop]
+        val pickup = pool[slot]
+        val rotation = (random.nextFloat() - 0.5f) * (PI.toFloat() * 0.45f)
+        val phase = random.nextFloat() * (2f * PI.toFloat())
+        pickup.activateTemporaryLoot(
+            pickupId = nextPickupId++,
+            pickupDefinition = def,
+            worldX = clampedX,
+            worldY = clampedY,
+            rotationRad = rotation,
+            phase = phase,
+            initialScale = 0.25f,
+        )
+        pickupRegistry.registerTemporaryLootSlot(pickup)
+        regionManager.insert(pickup)
+        activeCount++
+        if (poppingCount < maxCapacity) {
+            poppingSlots[poppingCount++] = slot
+        }
+        return pickup
+    }
+
+    fun recycleTemporaryPickup(pickup: MoneyPickup) {
         val slot = pickup.slotIndex
         regionManager.remove(slot)
+        pickupRegistry.unregisterTemporaryLootSlot(slot)
         pickup.deactivate()
         if (freeTop < maxCapacity) {
             freeSlots[freeTop++] = slot
-        }
-        if (activeCount > 0) {
-            activeCount--
         }
     }
 
@@ -226,8 +293,6 @@ class MoneySpawnManager(
         var bestRegion = random.nextInt(regionCount)
         var bestCount = regionManager.getRegionCount(bestRegion)
 
-        // Sample 6 random regions and pick the sparsest so world coverage remains uniform
-        // without deterministic bias toward a single corner.
         repeat(5) {
             val candidate = random.nextInt(regionCount)
             val count = regionManager.getRegionCount(candidate)
@@ -263,7 +328,6 @@ class MoneySpawnManager(
         var chosenX = rLeft + random.nextFloat() * spanX
         var chosenY = rTop + random.nextFloat() * spanY
 
-        // Try multiple candidate points in the region to avoid worm head and existing pickups
         for (attempt in 0 until 10) {
             val candX = rLeft + random.nextFloat() * spanX
             val candY = rTop + random.nextFloat() * spanY
@@ -285,7 +349,6 @@ class MoneySpawnManager(
             }
         }
 
-        // Final safety check against spawning directly inside the worm head
         val finalDx = chosenX - avoidX
         val finalDy = chosenY - avoidY
         if (finalDx * finalDx + finalDy * finalDy < headClearSq) {
@@ -298,7 +361,7 @@ class MoneySpawnManager(
             chosenY = fTop + random.nextFloat() * (fBottom - fTop).coerceAtLeast(1f)
         }
 
-        return activateSlot(
+        return activatePermanentSlot(
             def = def,
             worldX = chosenX,
             worldY = chosenY,
@@ -328,7 +391,7 @@ class MoneySpawnManager(
         return overlapped
     }
 
-    private fun activateSlot(
+    private fun activatePermanentSlot(
         def: MoneyPickupDefinition,
         worldX: Float,
         worldY: Float,
@@ -339,7 +402,7 @@ class MoneySpawnManager(
         val pickup = pool[slot]
         val rotation = (random.nextFloat() - 0.5f) * (PI.toFloat() * 0.45f)
         val phase = random.nextFloat() * (2f * PI.toFloat())
-        pickup.activate(
+        pickup.activatePermanent(
             pickupId = nextPickupId++,
             pickupDefinition = def,
             worldX = worldX,
@@ -348,6 +411,7 @@ class MoneySpawnManager(
             phase = phase,
             initialScale = if (immediateFullScale) 1f else 0.15f,
         )
+        pickupRegistry.registerPermanentSlot(pickup)
         regionManager.insert(pickup)
         activeCount++
         if (!immediateFullScale && poppingCount < maxCapacity) {

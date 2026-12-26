@@ -25,7 +25,8 @@ data class PlayerPreferences(
 ) {
     companion object {
         const val DEFAULT_SKIN_ID = "emerald_dash"
-        const val DEFAULT_ARENA_THEME_ID = "deep_ocean_blue"
+        const val DEFAULT_ARENA_THEME_ID = "sky_blue"
+        const val LEGACY_DEFAULT_ARENA_THEME_ID = "deep_ocean_blue"
         const val DEFAULT_GOLD_COINS = 250
         const val DEFAULT_PLAYER_NAME = "Vault Rookie"
         val DEFAULT_UNLOCKED_SKINS = setOf("emerald_dash", "sky_glide")

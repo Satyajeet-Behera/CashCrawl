@@ -47,14 +47,21 @@ class DataStoreSettingsRepository(
             }
         }
         .map { prefs ->
+            val storedArena = prefs[Keys.SELECTED_ARENA_THEME_ID]
+            val migrated = prefs[Keys.ARENA_DEFAULT_MIGRATED_V5] == true
+            val resolvedArena = when {
+                storedArena == null -> PlayerPreferences.DEFAULT_ARENA_THEME_ID
+                !migrated && storedArena == PlayerPreferences.LEGACY_DEFAULT_ARENA_THEME_ID ->
+                    PlayerPreferences.DEFAULT_ARENA_THEME_ID
+                else -> storedArena
+            }
             PlayerPreferences(
                 musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: true,
                 sfxEnabled = prefs[Keys.SFX_ENABLED] ?: true,
                 hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
                 graphicsQuality = GraphicsQuality.fromStored(prefs[Keys.GRAPHICS_QUALITY]),
                 selectedSkinId = prefs[Keys.SELECTED_SKIN_ID] ?: PlayerPreferences.DEFAULT_SKIN_ID,
-                selectedArenaThemeId = prefs[Keys.SELECTED_ARENA_THEME_ID]
-                    ?: PlayerPreferences.DEFAULT_ARENA_THEME_ID,
+                selectedArenaThemeId = resolvedArena,
                 unlockedSkinIds = prefs[Keys.UNLOCKED_SKIN_IDS]
                     ?.takeIf { it.isNotEmpty() }
                     ?: PlayerPreferences.DEFAULT_UNLOCKED_SKINS,
@@ -85,7 +92,10 @@ class DataStoreSettingsRepository(
     }
 
     override suspend fun setSelectedArenaThemeId(themeId: String) {
-        dataStore.edit { it[Keys.SELECTED_ARENA_THEME_ID] = themeId }
+        dataStore.edit {
+            it[Keys.SELECTED_ARENA_THEME_ID] = themeId
+            it[Keys.ARENA_DEFAULT_MIGRATED_V5] = true
+        }
     }
 
     override suspend fun unlockSkinWithCoins(skinId: String, cost: Int): Boolean {
@@ -123,5 +133,6 @@ class DataStoreSettingsRepository(
         val GOLD_COINS = intPreferencesKey("gold_coins")
         val PLAYER_NAME = stringPreferencesKey("player_name")
         val CONTROLS_TUTORIAL_DISMISSED = booleanPreferencesKey("controls_tutorial_dismissed")
+        val ARENA_DEFAULT_MIGRATED_V5 = booleanPreferencesKey("arena_default_migrated_v5")
     }
 }

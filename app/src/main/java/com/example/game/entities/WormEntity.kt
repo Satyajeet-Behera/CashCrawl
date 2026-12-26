@@ -125,6 +125,18 @@ class WormEntity(
         speed = 0f
     }
 
+    fun clampHeadInsideArena(
+        worldWidth: Float,
+        worldHeight: Float,
+        boundaryInset: Float = GameConstants.BOUNDARY_COLLISION_INSET,
+    ) {
+        val boundaryEdge = boundaryInset + headRadius
+        val maxBoundX = (worldWidth - boundaryEdge).coerceAtLeast(boundaryEdge)
+        val maxBoundY = (worldHeight - boundaryEdge).coerceAtLeast(boundaryEdge)
+        headX = headX.coerceIn(boundaryEdge, maxBoundX)
+        headY = headY.coerceIn(boundaryEdge, maxBoundY)
+    }
+
     fun setSteeringInput(active: Boolean, angleRadians: Float) {
         if (!isAlive) return
         hasActiveSteering = active
@@ -207,43 +219,15 @@ class WormEntity(
         var nextX = prevX + cos(headingRadians) * speed * dtSeconds
         var nextY = prevY + sin(headingRadians) * speed * dtSeconds
 
-        // 3. Keep inside square world bounds smoothly while guaranteeing continuous motion
-        val margin = headRadius + 8f
-        var hitX = false
-        var hitY = false
-        if (nextX < margin) {
-            nextX = margin
-            hitX = true
-        } else if (nextX > worldWidth - margin) {
-            nextX = worldWidth - margin
-            hitX = true
-        }
-        if (nextY < margin) {
-            nextY = margin
-            hitY = true
-        } else if (nextY > worldHeight - margin) {
-            nextY = worldHeight - margin
-            hitY = true
-        }
+        // 3. Clamp smoothly at the deadly square boundary so no worm crosses outside the arena
+        //    (WorldBoundarySystem eliminates any alive worm whose head reaches this perimeter).
+        val boundaryEdge = GameConstants.BOUNDARY_COLLISION_INSET + headRadius
+        val maxBoundX = (worldWidth - boundaryEdge).coerceAtLeast(boundaryEdge)
+        val maxBoundY = (worldHeight - boundaryEdge).coerceAtLeast(boundaryEdge)
+        nextX = nextX.coerceIn(boundaryEdge, maxBoundX)
+        nextY = nextY.coerceIn(boundaryEdge, maxBoundY)
 
-        var moved = hypot(nextX - prevX, nextY - prevY)
-        if ((hitX || hitY) && !hasActiveSteering) {
-            val redirectedHeading = if (moved > speed * dtSeconds * 0.25f) {
-                atan2(nextY - prevY, nextX - prevX)
-            } else {
-                val toCenterX = worldWidth * 0.5f - nextX
-                val toCenterY = worldHeight * 0.5f - nextY
-                atan2(toCenterY, toCenterX)
-            }
-            headingRadians = normalizeAngle(redirectedHeading)
-            targetHeadingRadians = headingRadians
-            if (moved < speed * dtSeconds * 0.75f) {
-                val remaining = (speed * dtSeconds - moved).coerceAtLeast(0f)
-                nextX = (nextX + cos(headingRadians) * remaining).coerceIn(margin, worldWidth - margin)
-                nextY = (nextY + sin(headingRadians) * remaining).coerceIn(margin, worldHeight - margin)
-                moved = hypot(nextX - prevX, nextY - prevY)
-            }
-        }
+        val moved = hypot(nextX - prevX, nextY - prevY)
         headX = nextX
         headY = nextY
 

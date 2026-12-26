@@ -82,12 +82,7 @@ class MoneyCollectionSystem {
                     }
 
                     onEffectTriggered?.invoke(pickup.x, pickup.y, def)
-                    spawnManager.recyclePickup(pickup)
-                    spawnManager.maintainPopulation(
-                        avoidX = headX,
-                        avoidY = headY,
-                        avoidRadius = headRadius,
-                    )
+                    spawnManager.handlePickupCollected(pickup)
                 }
             }
         }

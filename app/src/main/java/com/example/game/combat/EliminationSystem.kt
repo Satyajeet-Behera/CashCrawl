@@ -73,8 +73,11 @@ class EliminationSystem(
         spawnManager: MoneySpawnManager,
         onEliminationEffect: (x: Float, y: Float, radius: Float, isPlayer: Boolean) -> Unit,
         outSummary: EliminationTickSummary,
+        resetSummaryFirst: Boolean = true,
     ) {
-        outSummary.reset()
+        if (resetSummaryFirst) {
+            outSummary.reset()
+        }
         if (events.isEmpty()) return
 
         for (i in events.indices) {
@@ -112,6 +115,30 @@ class EliminationSystem(
                     }
                 }
             }
+        }
+    }
+
+    fun processBoundaryEliminations(
+        boundaryVictims: List<WormEntity>,
+        spawnManager: MoneySpawnManager,
+        worldWidth: Float,
+        worldHeight: Float,
+        boundaryInset: Float,
+        onEliminationEffect: (x: Float, y: Float, radius: Float, isPlayer: Boolean) -> Unit,
+        outSummary: EliminationTickSummary,
+    ) {
+        if (boundaryVictims.isEmpty()) return
+        for (i in boundaryVictims.indices) {
+            val victim = boundaryVictims[i]
+            if (!victim.isAlive) continue
+            victim.clampHeadInsideArena(worldWidth, worldHeight, boundaryInset)
+            eliminateSingleWorm(
+                victim = victim,
+                killer = null,
+                spawnManager = spawnManager,
+                onEliminationEffect = onEliminationEffect,
+                outSummary = outSummary,
+            )
         }
     }
 

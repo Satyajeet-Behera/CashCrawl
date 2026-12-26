@@ -1,0 +1,1061 @@
+# CASH CRAWL — PHASE 5
+## Advanced NPC Intelligence, Smart Opponents, AI Movement, Arena Improvements and World Mechanics
+
+Act as a senior game AI engineer, professional Android game developer, 2D game physics engineer and game systems architect.
+
+We are continuing the existing CASH CRAWL native Android project.
+
+This is PHASE 5 ONLY.
+
+The previous development phases have established:
+
+- Native Kotlin Android application.
+- Jetpack Compose UI.
+- Landscape orientation.
+- SurfaceView and Canvas game rendering.
+- Large square arena.
+- Player-controlled worm.
+- Continuous forward movement.
+- Touch-anywhere steering.
+- Two-finger boost.
+- Gradual worm mass consumption during boosting.
+- Worm body-following system.
+- Dynamic camera.
+- Eight arena background customization themes.
+- Money collection system.
+- Different money denominations.
+- Worm growth.
+- Weight tracking.
+- Automatic money collection and respawning system.
+- Worm-to-worm collision detection.
+- Self-body overlap protection.
+- Elimination system.
+- Dropped loot.
+- Game Over screen.
+- Match statistics.
+- Live leaderboard.
+
+Continue using the existing project and preserve all working functionality.
+
+Do not create a new project.
+
+Do not replace the existing game engine.
+
+The objective of Phase 5 is to introduce intelligent NPC worms that behave like skilled human players and make the arena feel alive.
+
+Additionally, implement the updated arena background and cash respawning requirements described below.
+
+==================================================
+1. UPDATED DEFAULT ARENA BACKGROUND
+==================================================
+
+Change the default gameplay arena background to a beautiful SKY BLUE colour.
+
+I want the arena to have a fresh, attractive and visually comfortable appearance.
+
+The existing dark navy-blue appearance should no longer be the default.
+
+### Sky blue design
+
+Create a polished sky blue arena theme featuring:
+
+- Attractive sky blue base colour.
+- Subtle gradient where appropriate.
+- Clearly visible grid lines.
+- Softly contrasting decorative circular markings.
+- Attractive accent rings.
+- Good readability for cash objects.
+- Excellent contrast with colourful worm characters.
+
+Avoid excessively bright or saturated colours.
+
+The arena should look beautiful during long gaming sessions.
+
+### Background customization
+
+Preserve the existing Arena Background customization feature.
+
+Keep these themes:
+
+1. Sky Blue.
+2. Emerald Green.
+3. Midnight Black.
+4. Royal Purple.
+5. Crimson Red.
+6. Rose Pink.
+7. Electric Teal.
+8. Golden Dusk.
+
+Sky Blue must be the default theme for new installations.
+
+When migrating existing installations, replace the old default Deep Ocean Blue with Sky Blue only when the player has not intentionally selected another theme.
+
+Preserve manually selected backgrounds.
+
+The selected theme must persist after restarting the application.
+
+Ensure that:
+
+- Worms remain visible on every theme.
+- Money remains visible on every theme.
+- The boundary line remains clearly visible.
+- NPC worms have sufficient visual contrast.
+- The HUD is not recoloured unnecessarily.
+
+Do not change the entire application's interface theme when changing the gameplay arena background.
+
+==================================================
+2. CRITICAL CASH RESPAWNING CORRECTION
+==================================================
+
+The existing cash respawning system is not behaving as intended.
+
+Fix it properly.
+
+NEW PERMANENT REQUIREMENT:
+
+WHENEVER A CASH OBJECT IS COLLECTED, IT MUST AUTOMATICALLY RESPAWN AT THE EXACT SAME LOCATION WHERE IT WAS ORIGINALLY COLLECTED.
+
+This requirement applies whether the collector is:
+
+- The player.
+- An NPC worm.
+
+Do not randomly relocate collected cash to a different position.
+
+### Exact respawning behaviour
+
+Every permanent world collectible must have:
+
+- Unique pickup ID.
+- Original world X coordinate.
+- Original world Y coordinate.
+- Original denomination.
+- Original growth value.
+- Current active/inactive state.
+- Respawn timer.
+
+For example:
+
+A gold coin exists at world position (2500, 3200).
+
+When the player's worm collects it:
+
+1. The original coin becomes inactive.
+2. Its value is awarded.
+3. Its original coordinates are preserved.
+4. A configurable short respawn delay begins.
+5. The same gold coin reappears at (2500, 3200).
+
+It must not reappear at (4000, 1500) or any other random location.
+
+The same mechanism must work when an NPC collects it.
+
+### Respawn timing
+
+Use a configurable respawn delay, initially around 1–2 seconds.
+
+The exact delay can be adjusted during balancing.
+
+Do not make respawning depend on the player's camera being near the location.
+
+All permanent world collectibles must continue respawning even in regions outside the visible camera area.
+
+### Prevent repeated instant collection
+
+Implement a safe reactivation mechanism.
+
+If the player's or NPC's head is still occupying the pickup's collection radius when its respawn timer finishes, briefly defer reactivation until the position is clear.
+
+This prevents accidental repeated collection of the same object simply because a worm is passing through the location.
+
+However, do not permanently disable or remove the pickup.
+
+It must return to its original position as soon as it is safe.
+
+### Important implementation detail
+
+Use a fixed world-pickup slot system.
+
+A pickup slot must preserve its original coordinates and denomination.
+
+Do not destroy the original spawn definition when the pickup is collected.
+
+Separate permanent world-spawn collectibles from temporary dropped loot generated after worm elimination.
+
+The existing dropped-loot mechanism may continue using its own lifecycle, but it must not break permanent world pickup respawning.
+
+### Verification
+
+Test this explicitly:
+
+1. Find a gold coin.
+2. Record its world coordinates.
+3. Collect it.
+4. Wait for the respawn delay.
+5. Verify that it reappears at the exact same coordinates.
+6. Repeat with every denomination.
+7. Test collection by NPC worms.
+8. Test objects outside the visible camera.
+9. Verify no duplicate pickup is created at the same slot.
+10. Verify the original denomination and value are preserved.
+
+This system must work reliably.
+
+==================================================
+3. SQUARE ARENA BOUNDARY — DEADLY COLLISION
+==================================================
+
+Implement a proper deadly world-boundary system.
+
+The map is a large square arena.
+
+Its boundaries must be clearly visible.
+
+If a worm's head touches or crosses the square world's boundary, that worm must be eliminated.
+
+This must work for the player and NPC worms.
+
+### Player behaviour
+
+When the player's head reaches the boundary:
+
+1. Detect the boundary collision using world coordinates.
+2. Immediately trigger player elimination.
+3. Stop the worm.
+4. Disable boosting.
+5. Stop normal match simulation.
+6. Preserve match statistics.
+7. Display the existing Game Over screen.
+
+Do not allow the player to cross the boundary.
+
+Do not allow the player to move outside the square arena.
+
+Do not teleport the player back into the map.
+
+Do not silently stop the worm at the edge.
+
+Touching the actual boundary must have a clear elimination consequence.
+
+### NPC behaviour
+
+NPCs must recognize the boundary as dangerous.
+
+They should:
+
+- Detect the approaching boundary.
+- Calculate available space.
+- Change their heading before reaching it.
+- Avoid dangerous movement paths.
+- Plan escape directions when close to the edge.
+- Never receive permission to cross the boundary.
+
+If an NPC head reaches or crosses the boundary, eliminate that NPC using the same boundary elimination rule.
+
+### Collision accuracy
+
+Use world-space collision calculations.
+
+Account for the worm head's collision radius.
+
+Use appropriate collision margins to prevent the head from visually crossing the boundary before elimination.
+
+The visible boundary line must correspond to the actual collision boundary.
+
+Body contact alone with the boundary should not trigger elimination; the head is the determining collision point.
+
+Update GAME_RULES.md accordingly.
+
+==================================================
+4. ADVANCED NPC SYSTEM — MAIN DEVELOPMENT PRIORITY
+==================================================
+
+Create a sophisticated AI system for the NPC worms.
+
+The NPCs must not behave like simple moving objects.
+
+They should behave like independent players who:
+
+- Explore the map.
+- Search for money.
+- Collect valuable cash.
+- Avoid dangerous situations.
+- Follow different movement paths.
+- Recognize nearby opponents.
+- Attempt tactical eliminations.
+- Escape when threatened.
+- Adapt their decisions according to the match situation.
+
+Their movement should look natural.
+
+The arena should never feel like every NPC is following the same circular route or moving in the same direction.
+
+Use a combination of:
+
+- Utility-based AI.
+- State machines.
+- Steering behaviours.
+- Target selection.
+- Threat evaluation.
+- Basic predictive movement.
+- Randomized exploration.
+- Independent decision timers.
+
+Do not use generative AI API calls for NPC decision-making.
+
+All NPC intelligence must run locally using normal game AI algorithms.
+
+==================================================
+5. SEVEN DISTINCT NPC PERSONALITIES
+==================================================
+
+Create seven independent NPC personalities.
+
+Every personality should have different priorities and decision-making behaviour.
+
+A. THE COLLECTOR
+
+Primary objective: Collect as much money as possible.
+
+Behaviour:
+
+- Searches for nearby cash.
+- Prioritizes valuable pickups.
+- Calculates whether a target is worth travelling towards.
+- Avoids unnecessary dangerous encounters.
+- Moves between different regions of the arena.
+- Changes targets when more valuable opportunities appear.
+
+B. THE AGGRESSOR
+
+Primary objective: Eliminate opponents when a reasonable opportunity appears.
+
+Behaviour:
+
+- Observes nearby worms.
+- Looks for vulnerable positions.
+- Attempts to intercept opponents.
+- Tries to guide an opponent into a dangerous position.
+- Avoids blindly charging into larger worms.
+- Retreats when an attack becomes too dangerous.
+
+C. THE DEFENDER
+
+Primary objective: Survive for as long as possible.
+
+Behaviour:
+
+- Maintains distance from larger opponents.
+- Avoids dangerous areas.
+- Chooses safe money-collection routes.
+- Changes direction when threatened.
+- Escapes potential traps.
+- Avoids unnecessary collisions.
+
+D. THE TRAPPER
+
+Primary objective: Create difficult situations for other worms.
+
+Behaviour:
+
+- Attempts to cut off escape routes.
+- Uses curved movement paths.
+- Anticipates opponent direction.
+- Tries to guide opponents towards its body.
+- Avoids enclosing itself accidentally.
+- Retreats when the surrounding situation becomes dangerous.
+
+E. THE OPPORTUNIST
+
+Primary objective: Take advantage of opportunities.
+
+Behaviour:
+
+- Searches for loot dropped after eliminations.
+- Prioritizes valuable nearby money.
+- Moves towards recently cleared areas.
+- Takes advantage of distracted opponents.
+- Avoids risky battles when there are better opportunities elsewhere.
+
+F. THE EXPLORER
+
+Primary objective: Discover and explore the map.
+
+Behaviour:
+
+- Travels through different regions.
+- Uses randomized waypoints.
+- Avoids repeatedly following the same route.
+- Collects cash while travelling.
+- Maintains awareness of nearby threats.
+- Explores areas that other NPCs are not currently occupying.
+
+G. THE STRATEGIST
+
+Primary objective: Balance growth, survival and combat.
+
+Behaviour:
+
+- Evaluates its current weight.
+- Evaluates nearby opponents.
+- Chooses suitable cash-collection routes.
+- Recognizes dangerous situations.
+- Uses tactical steering.
+- Attempts eliminations only when the opportunity is reasonable.
+- Changes its strategy as the match develops.
+
+### Personality distinction
+
+Do not create seven copies of the same AI with different names.
+
+Each NPC must have unique decision weights, movement tendencies, reaction times, risk tolerance and target-selection preferences.
+
+==================================================
+6. INDEPENDENT MOVEMENT PATHS
+==================================================
+
+Every NPC must have its own movement path.
+
+Do not make all worms move along the same predefined route.
+
+Implement randomized waypoint selection and continuous steering.
+
+Requirements:
+
+- Independently selected navigation targets.
+- Different movement speeds where configured within fair gameplay limits.
+- Individual turning tendencies.
+- Different exploration regions.
+- Smooth curve-based turning.
+- Natural direction changes.
+- Randomized decision intervals, not movement pauses.
+
+IMPORTANT:
+
+NPCs must never become stationary while travelling.
+
+Their movement must be continuous.
+
+Just like the player's worm, NPCs must continuously move forward in the direction their heads face.
+
+Their steering system should change their heading without turning movement into stop-and-go behaviour.
+
+Do not freeze an NPC while it calculates its next target.
+
+All NPCs must continue moving while their AI evaluates the next action.
+
+### Randomness
+
+Use controlled randomness.
+
+NPCs should not:
+
+- Wander aimlessly forever.
+- Repeatedly circle the same tiny area.
+- Get stuck against boundaries.
+- Keep changing direction rapidly.
+- Frequently collide with themselves.
+- Follow identical routes.
+
+Each NPC should have an independent random seed or equivalent independent decision state.
+
+==================================================
+7. INTELLIGENT CASH COLLECTION BY NPCs
+==================================================
+
+NPCs must use the same cash collection system as the player.
+
+They must interact with the existing permanent world pickup slots.
+
+When an NPC collects a pickup:
+
+1. Detect the pickup using its head.
+2. Award the correct cash and growth value.
+3. Increase its worm length.
+4. Update its weight.
+5. Mark the pickup slot inactive.
+6. Trigger the same-location respawn timer.
+7. Reactivate the pickup at its original coordinates when safe.
+
+NPCs must recognize valuable cash and intelligently plan collection routes.
+
+Do not make them collect only the closest item.
+
+They should calculate a rough desirability score using:
+
+- Pickup value.
+- Distance.
+- Current danger.
+- Worm size.
+- Nearby opponents.
+- Time required to reach the pickup.
+
+Collectors should prioritize collection.
+
+Aggressors should balance cash collection against attack opportunities.
+
+Defenders should prioritize safe money.
+
+Opportunists should prioritize valuable dropped loot.
+
+The Strategist should balance all relevant considerations.
+
+==================================================
+8. NPC THREAT DETECTION AND SURVIVAL
+==================================================
+
+Build an NPC perception system.
+
+NPCs should be able to detect nearby worms and evaluate danger.
+
+Use a configurable awareness radius.
+
+NPCs should consider:
+
+- Distance to opponents.
+- Relative worm weight.
+- Distance to opponent bodies.
+- Whether an opponent is approaching.
+- Nearby escape routes.
+- Their own available movement space.
+- Proximity to the world boundary.
+
+Do not make NPCs omniscient.
+
+They must not instantly know the positions and intentions of every worm anywhere in the world.
+
+Use limited perception and short-term memory.
+
+NPCs may remember the last known threat position for a limited duration.
+
+If a threat disappears from their awareness area, they should not automatically track it forever.
+
+### Predictive avoidance
+
+NPCs must anticipate potential head-to-body collisions.
+
+Do not rely exclusively on detecting collisions after they happen.
+
+Implement:
+
+- Predictive collision checks.
+- Safe steering adjustments.
+- Escape-direction evaluation.
+- Short-term trajectory prediction.
+
+The objective is to make elimination difficult without making NPCs impossible to defeat.
+
+==================================================
+9. SMART ATTACKING AND ELIMINATION STRATEGIES
+==================================================
+
+NPC aggressors and strategists should recognize opportunities to eliminate opponents.
+
+They can:
+
+- Move towards an opponent's side.
+- Predict its direction.
+- Attempt to intercept its route.
+- Use curved movement paths.
+- Cut off escape paths.
+- Avoid direct collisions with opponent heads and bodies.
+- Retreat when a planned attack becomes unsafe.
+
+Trappers should use more advanced surrounding and interception tactics.
+
+The NPC should not always attack.
+
+It should consider whether an attack offers a reasonable chance of success.
+
+A failed attack should sometimes result in retreat rather than continuous reckless pursuit.
+
+All attacking NPCs must follow the same collision rules as the player.
+
+==================================================
+10. MAKE NPC ELIMINATION CHALLENGING BUT FAIR
+==================================================
+
+One of the primary goals is to make eliminating NPCs genuinely challenging.
+
+The player should not be able to eliminate every NPC simply by turning towards it.
+
+NPCs should make intelligent movements and react to dangerous situations.
+
+However, they must not be unbeatable.
+
+IMPORTANT FAIRNESS RULES:
+
+- Do not grant NPCs collision immunity.
+- Do not grant NPCs invisible extra mass.
+- Do not give NPCs unfair speed advantages.
+- Do not allow NPCs to see the entire map.
+- Do not let NPCs teleport.
+- Do not let NPCs move outside world boundaries.
+- Do not ignore the normal elimination rules for NPCs.
+- Do not give them unlimited boosting.
+
+NPC difficulty should come from intelligence and decision-making.
+
+Use configurable difficulty parameters.
+
+Suggested difficulty levels:
+
+1. Easy: More relaxed, less predictive and less aggressive.
+2. Normal: Balanced collection and survival behaviour.
+3. Hard: Better threat recognition, tactical positioning and predictive avoidance.
+4. Expert: More advanced interception and escape decisions, with human-like imperfections.
+
+Default difficulty should be Normal or slightly challenging.
+
+Allow the difficulty configuration to be extended later.
+
+==================================================
+11. NPC BOOSTING
+==================================================
+
+Where the existing boost system supports it, allow NPCs to use boosting strategically.
+
+NPCs must not need physical touch input.
+
+An NPC's AI may activate its boost controller based on its current decision.
+
+Possible situations:
+
+- Escaping an immediate collision threat.
+- Avoiding an opponent's interception.
+- Repositioning during an attack.
+- Reaching valuable nearby loot.
+
+NPC boosting must follow the same mass-consumption rules as the player.
+
+Do not give NPCs unlimited or free boost.
+
+Keep this behaviour configurable.
+
+Do not implement any new booster pickup types in this phase.
+
+==================================================
+12. NPC POPULATION AND SPAWNING
+==================================================
+
+Create an NPC population manager.
+
+The arena should contain multiple independently moving opponents.
+
+Start with approximately 7–10 NPC worms, with the final population configurable according to device performance.
+
+Requirements:
+
+- Spawn NPCs at valid positions.
+- Avoid spawning them on top of the player.
+- Avoid spawning multiple NPCs at exactly the same location.
+- Give each NPC a unique ID.
+- Assign different personalities.
+- Assign distinct original colours or skins.
+- Assign different initial weights within fair limits.
+- Preserve existing NPCs until eliminated.
+- Define a safe replacement or respawn policy.
+
+NPC spawning must respect the square world's boundaries.
+
+New NPCs must spawn at valid positions inside the arena with enough surrounding space to move.
+
+Do not create an infinite population of NPCs.
+
+Use a configurable active NPC limit.
+
+==================================================
+13. COMBAT AND COLLISION INTEGRATION
+==================================================
+
+Preserve the existing Phase 4 collision rules.
+
+Mandatory rules:
+
+1. The player's head can overlap its own body.
+2. An NPC's head can overlap its own body.
+3. The player's head colliding with NPC body eliminates the player.
+4. An NPC's head colliding with player body eliminates that NPC.
+5. An NPC's head colliding with another NPC body eliminates the attacking NPC.
+6. Body-to-body contact does not eliminate either worm.
+7. Head-to-head collisions follow the previously implemented simultaneous elimination rule.
+8. A worm reaching the square world boundary is eliminated.
+
+Preserve ownership-aware collision detection.
+
+Do not introduce accidental self-collision.
+
+Use the existing elimination system.
+
+When an NPC is eliminated:
+
+- Stop its movement.
+- Disable its AI.
+- Remove it from active collision checks.
+- Release appropriate loot.
+- Update leaderboard ranking.
+- Update player elimination statistics if the player caused the elimination.
+
+Ensure no eliminated NPC continues collecting cash.
+
+==================================================
+14. DYNAMIC LEADERBOARD
+==================================================
+
+The leaderboard must display actual active player and NPC information.
+
+Position: Top-right corner.
+
+Display:
+
+- Rank.
+- Worm name.
+- Worm weight.
+- Player highlight.
+
+Update the leaderboard when:
+
+- A worm collects money.
+- A worm loses mass through boosting.
+- A worm is eliminated.
+- An NPC joins or leaves the active match.
+
+Sort by current weight in descending order.
+
+Ensure that the leaderboard uses actual game data.
+
+Do not use dummy rankings.
+
+Keep it compact enough for landscape gameplay.
+
+==================================================
+15. GAME ENVIRONMENT AND CAMERA
+==================================================
+
+Preserve the existing large square world.
+
+Keep the new Sky Blue theme as the default.
+
+Maintain all background customization options.
+
+Ensure:
+
+- NPCs render correctly.
+- Money remains visible.
+- The world boundary remains visible.
+- Worms have sufficient contrast.
+- The camera follows the player's head.
+- Zoom changes smoothly with worm growth.
+- The camera does not expose areas beyond the square world.
+
+The camera must not automatically follow NPC worms.
+
+It must continue following the player.
+
+==================================================
+16. GAMEPLAY CONTROLS — PRESERVE EXISTING SYSTEM
+==================================================
+
+Do not reintroduce the old joystick or any dedicated boost button.
+
+Keep the existing touch-anywhere steering.
+
+Keep the existing two-finger boost.
+
+The player must:
+
+- Steer with one finger anywhere on the gameplay screen.
+- Activate boost by using two simultaneous fingers.
+- Continue moving automatically after releasing all fingers.
+- Retain the last valid heading.
+- Maintain continuous forward movement.
+
+NPC worms must also move continuously.
+
+Neither player nor NPC worms should become stationary during normal gameplay.
+
+==================================================
+17. INTELLECTUAL PROPERTY AND ASSET LICENSING
+==================================================
+
+CASH CRAWL is an independently developed commercial mobile game.
+
+All visual, audio and graphical assets must be original or properly licensed for commercial use.
+
+STRICT REQUIREMENTS:
+
+1. Never download or reuse copyrighted assets from Worms Zone.io or other commercial games without explicit permission.
+2. Never reproduce existing game characters, logos, skins, icons, sound effects, music or distinctive UI designs.
+3. Create original worm characters and skin designs.
+4. Generate or procedurally draw original cash collectibles, boosters, backgrounds, animations and interface illustrations.
+5. Prefer original vector and procedural artwork wherever practical.
+6. AI-generated assets must be reviewed for recognizable similarities to existing copyrighted characters, trademarks or artwork.
+7. Third-party asset packs may only be included after verifying their commercial-use and redistribution licences.
+8. Maintain an asset licensing register containing:
+   - Asset filename.
+   - Asset description.
+   - Creator or source.
+   - Source URL, if applicable.
+   - Licence name.
+   - Commercial-use permission.
+   - Attribution requirements.
+   - Date acquired.
+   - Proof of licence.
+9. Never assume an asset is copyright-free simply because it is publicly accessible or generated using AI.
+10. Do not include unverified third-party assets in the final Android release.
+
+The finished game must have its own identifiable visual identity.
+
+==================================================
+18. TECHNICAL AI ARCHITECTURE
+==================================================
+
+Organize the NPC architecture into independent modules.
+
+Suggested structure:
+
+game/
+  ai/
+    NPCBrain.kt
+    NPCController.kt
+    NPCPersonality.kt
+    NPCState.kt
+
+    perception/
+      NPCPerception.kt
+      ThreatDetector.kt
+      NearbyEntityScanner.kt
+
+    decision/
+      UtilityAI.kt
+      TargetSelector.kt
+      BehaviourEvaluator.kt
+
+    steering/
+      NPCSteering.kt
+      WaypointNavigator.kt
+      BoundaryAvoidance.kt
+      CollisionAvoidance.kt
+
+    behaviours/
+      CollectorBehaviour.kt
+      AggressorBehaviour.kt
+      DefenderBehaviour.kt
+      TrapperBehaviour.kt
+      OpportunistBehaviour.kt
+      ExplorerBehaviour.kt
+      StrategistBehaviour.kt
+
+  world/
+    WorldBoundarySystem.kt
+    WorldPickupRegistry.kt
+    PickupRespawnManager.kt
+
+  entities/
+    NPCWormEntity.kt
+
+  systems/
+    NPCSpawnManager.kt
+    NPCPopulationManager.kt
+
+Adapt the structure to the existing project where necessary.
+
+Do not create unnecessary duplicate modules.
+
+Keep the AI independent from the rendering engine.
+
+The NPC decision system should produce steering and boost decisions.
+
+The shared game engine must handle actual movement, collection, collisions and elimination.
+
+Do not write all AI behaviour inside a single massive class.
+
+==================================================
+19. PERFORMANCE AND MEMORY MANAGEMENT
+==================================================
+
+My target devices include lower-end Android phones with approximately 3 GB RAM.
+
+Optimize:
+
+- NPC decision scheduling.
+- Spatial queries.
+- Nearby entity detection.
+- Collision prediction.
+- Waypoint calculations.
+- NPC rendering.
+- Money respawning.
+- Leaderboard updates.
+
+Do not run expensive full AI calculations every rendering frame.
+
+Use appropriate decision-update intervals.
+
+Between AI decisions, NPCs must continue steering and moving using their previous valid movement decisions.
+
+Do not freeze the worms while AI calculations run.
+
+Use efficient spatial hashing or region-based lookup.
+
+Maintain a configurable NPC population limit.
+
+Target smooth 60 FPS on capable devices and stable performance on lower-end devices.
+
+==================================================
+20. MANDATORY TESTING
+==================================================
+
+After implementation, build and test the entire project.
+
+A. DEFAULT BACKGROUND
+
+1. Start a new installation.
+2. Verify Sky Blue is the default arena background.
+3. Verify grid visibility.
+4. Verify worm visibility.
+5. Verify money visibility.
+6. Test the other seven themes.
+7. Verify selected themes persist after restart.
+8. Verify existing manually selected themes are preserved during migration.
+
+B. CASH RESPAWNING
+
+1. Collect a single gold coin.
+2. Verify it disappears.
+3. Record its exact world coordinates.
+4. Wait for the configured delay.
+5. Verify it returns at exactly the same coordinates.
+6. Repeat with all five denominations.
+7. Have an NPC collect a pickup.
+8. Verify the same pickup returns to the same coordinates.
+9. Test pickups outside the camera's visible area.
+10. Verify that no duplicate pickup slots are created.
+11. Verify safe reactivation when a worm is still near the pickup.
+
+C. WORLD BOUNDARY
+
+1. Move the player's head towards the boundary.
+2. Verify the boundary remains visible.
+3. Verify the player is eliminated when the head reaches it.
+4. Verify the Game Over screen appears.
+5. Verify the player cannot cross the world boundary.
+6. Test NPC boundary avoidance.
+7. Test NPC elimination at the boundary.
+
+D. NPC INTELLIGENCE
+
+1. Spawn all seven NPC personalities.
+2. Verify that each behaves differently.
+3. Verify independent movement paths.
+4. Verify that NPCs continuously move.
+5. Verify smart cash collection.
+6. Verify cash collection at the same-location pickup system.
+7. Verify threat detection.
+8. Verify collision avoidance.
+9. Verify boundary avoidance.
+10. Verify attacking behaviour.
+11. Verify escape behaviour.
+12. Verify that NPCs do not become stationary.
+13. Verify that NPCs do not follow identical routes.
+14. Verify that NPCs do not behave identically.
+
+E. GAMEPLAY FAIRNESS
+
+1. Verify NPCs follow normal collision rules.
+2. Verify self-body overlap works.
+3. Verify NPC heads can collide with other worm bodies.
+4. Verify NPCs do not receive collision immunity.
+5. Verify NPC boost consumes mass.
+6. Verify NPCs cannot leave the arena.
+7. Verify NPCs can be eliminated by the player.
+8. Verify NPCs can eliminate the player.
+
+F. LEADERBOARD
+
+1. Verify weight-based ordering.
+2. Verify live updates.
+3. Verify elimination updates.
+4. Verify player highlighting.
+5. Verify that inactive NPCs are removed.
+
+G. PERFORMANCE
+
+1. Test with the full NPC population.
+2. Test with many world pickups.
+3. Test collision detection.
+4. Test multiple simultaneous decisions.
+5. Check frame rate.
+6. Check memory consumption.
+7. Check for game-loop interruptions.
+8. Check for crashes.
+
+Do not claim any test passed unless it was actually performed.
+
+If the environment cannot verify a particular feature, clearly report that limitation.
+
+==================================================
+21. DOCUMENTATION AND FINAL DELIVERABLES
+==================================================
+
+Update:
+
+- README.md
+- ARCHITECTURE.md
+- GAME_RULES.md
+- PHASE_STATUS.md
+
+Document the new permanent requirements:
+
+1. Sky Blue is the default arena background.
+2. Cash respawns at its original world coordinates.
+3. All permanent cash pickup slots preserve their original denominations.
+4. Worm heads touching the world boundary cause elimination.
+5. NPC worms use seven independent personalities.
+6. NPCs continuously move and never freeze during decision-making.
+7. NPCs follow the same collection and collision rules as the player.
+8. NPC intelligence must not rely on unfair advantages.
+9. All shipped assets must be original or commercially licensed.
+
+Provide:
+
+- Updated project structure.
+- NPC AI architecture.
+- Seven personality implementations.
+- Population management.
+- Cash respawn corrections.
+- Boundary collision implementation.
+- Asset licensing documentation.
+- Actual testing results.
+- Performance observations.
+- Remaining issues.
+
+Mark Phase 5 complete only after verification.
+
+Do not automatically proceed to Phase 6.
+
+Wait for my next instructions.
+
+==================================================
+FINAL DEVELOPMENT PRIORITIES
+==================================================
+
+CASH CRAWL must feel like a living competitive arena rather than a collection of randomly moving worms.
+
+The NPCs must have individual personalities, different paths, intelligent collection strategies, survival instincts and realistic attacking behaviour.
+
+Eliminating an NPC should require genuine skill and good positioning.
+
+The player must also be vulnerable to intelligent opponents.
+
+Sky Blue must become the beautiful default arena appearance.
+
+Collected money must reliably return to its original location.
+
+The square map boundary must be a real deadly gameplay boundary.
+
+The game must remain smooth, fair, responsive and enjoyable.
+
+Prioritize intelligent game behaviour, reliable world systems, original artwork, performance and long-term maintainability.
+
+Complete Phase 5 only and wait for my Phase 6 instructions.

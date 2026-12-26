@@ -1,8 +1,11 @@
 package com.example
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.data.DataStoreSettingsRepository
 import com.example.data.GraphicsQuality
+import com.example.data.PlayerPreferences
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,49 @@ class SettingsPersistenceTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun `fresh installation defaults to sky_blue arena theme`() = runTest {
+        val storeFile = File(tempFolder.newFolder(), "fresh_install.preferences_pb")
+        val scope = CoroutineScope(Job() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { storeFile },
+        )
+        val repo = DataStoreSettingsRepository(dataStore)
+        val prefs = repo.preferencesFlow.first()
+
+        assertEquals(PlayerPreferences.DEFAULT_ARENA_THEME_ID, "sky_blue")
+        assertEquals("sky_blue", prefs.selectedArenaThemeId)
+        scope.cancel()
+    }
+
+    @Test
+    fun `legacy deep_ocean_blue default migrates to sky_blue while manual theme choice is preserved`() = runTest {
+        val legacyStoreFile = File(tempFolder.newFolder(), "legacy_default.preferences_pb")
+        val scope1 = CoroutineScope(Job() + Dispatchers.IO)
+        val dsLegacy = PreferenceDataStoreFactory.create(scope = scope1, produceFile = { legacyStoreFile })
+        val themeKey = stringPreferencesKey("selected_arena_theme_id")
+        dsLegacy.edit { prefs ->
+            prefs[themeKey] = PlayerPreferences.LEGACY_DEFAULT_ARENA_THEME_ID
+        }
+        val repoLegacy = DataStoreSettingsRepository(dsLegacy)
+        val migratedPrefs = repoLegacy.preferencesFlow.first()
+        assertEquals("sky_blue", migratedPrefs.selectedArenaThemeId)
+        scope1.cancel()
+
+        // Existing user who intentionally chose Emerald Green must keep Emerald Green after migration
+        val manualStoreFile = File(tempFolder.newFolder(), "manual_choice.preferences_pb")
+        val scope2 = CoroutineScope(Job() + Dispatchers.IO)
+        val dsManual = PreferenceDataStoreFactory.create(scope = scope2, produceFile = { manualStoreFile })
+        dsManual.edit { prefs ->
+            prefs[themeKey] = "emerald_green"
+        }
+        val repoManual = DataStoreSettingsRepository(dsManual)
+        val preservedPrefs = repoManual.preferencesFlow.first()
+        assertEquals("emerald_green", preservedPrefs.selectedArenaThemeId)
+        scope2.cancel()
+    }
 
     @Test
     fun `settings and skin changes persist across repository instances`() = runTest {

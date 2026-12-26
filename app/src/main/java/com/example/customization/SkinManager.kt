@@ -121,8 +121,61 @@ class SkinManager(
             }
         }
 
+    private val npcExclusiveSkins: List<SkinDefinition> = listOf(
+        SkinDefinition(
+            id = "npc_crimson_coral",
+            name = "Crimson Coral",
+            subtitle = "NPC Rival Palette",
+            category = SkinCategory.STARTER,
+            unlockMethod = SkinUnlockMethod.FREE_STARTER,
+            primaryColor = Color(0xFFEF4444),
+            secondaryColor = Color(0xFF991B1B),
+            bellyColor = Color(0xFFFEE2E2),
+            accentColor = Color(0xFFFDE047),
+            pattern = SkinPattern.CLASSIC_BANDS,
+        ),
+        SkinDefinition(
+            id = "npc_amber_tangerine",
+            name = "Amber Comet",
+            subtitle = "NPC Rival Palette",
+            category = SkinCategory.STARTER,
+            unlockMethod = SkinUnlockMethod.FREE_STARTER,
+            primaryColor = Color(0xFFF97316),
+            secondaryColor = Color(0xFF9A3412),
+            bellyColor = Color(0xFFFFEDD5),
+            accentColor = Color(0xFFFEF08A),
+            pattern = SkinPattern.GOLD_SPOTS,
+        ),
+        SkinDefinition(
+            id = "npc_indigo_volt",
+            name = "Indigo Volt",
+            subtitle = "NPC Rival Palette",
+            category = SkinCategory.STARTER,
+            unlockMethod = SkinUnlockMethod.FREE_STARTER,
+            primaryColor = Color(0xFF6366F1),
+            secondaryColor = Color(0xFF312E81),
+            bellyColor = Color(0xFFE0E7FF),
+            accentColor = Color(0xFF38BDF8),
+            pattern = SkinPattern.MINT_CHEVRON,
+        ),
+        SkinDefinition(
+            id = "npc_magenta_bloom",
+            name = "Magenta Bloom",
+            subtitle = "NPC Rival Palette",
+            category = SkinCategory.STARTER,
+            unlockMethod = SkinUnlockMethod.FREE_STARTER,
+            primaryColor = Color(0xFFEC4899),
+            secondaryColor = Color(0xFF831843),
+            bellyColor = Color(0xFFFCE7F3),
+            accentColor = Color(0xFF5EEAD4),
+            pattern = SkinPattern.COSMIC_NEON,
+        ),
+    )
+
     fun getSkinById(id: String): SkinDefinition =
-        previewSkins.firstOrNull { it.id == id } ?: previewSkins.first()
+        previewSkins.firstOrNull { it.id == id }
+            ?: npcExclusiveSkins.firstOrNull { it.id == id }
+            ?: previewSkins.first()
 
     suspend fun equipSkin(skinId: String) {
         settingsRepository.setSelectedSkinId(skinId)

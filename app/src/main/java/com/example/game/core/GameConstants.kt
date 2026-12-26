@@ -43,7 +43,11 @@ object GameConstants {
     const val MAX_COLLECTION_EFFECTS = 32
     const val MAX_ELIMINATION_EFFECTS = 16
     const val PICKUP_DEFAULT_MAX_RADIUS = 48f
-    const val TEST_NPC_COUNT = 6
+    const val PICKUP_RESPAWN_DELAY_SECONDS = 1.6f
+    const val PICKUP_REACTIVATION_CLEARANCE_PADDING = 18f
+    const val BOUNDARY_COLLISION_INSET = BOUNDARY_STROKE_WORLD_WIDTH * 0.5f
+    const val TEST_NPC_COUNT = 8
+    const val MAX_ACTIVE_NPCS = 10
     const val LOOT_DROP_CONVERSION_RATIO = 0.55f
     const val MAX_LOOT_DROPS_PER_ELIMINATION = 18
 
