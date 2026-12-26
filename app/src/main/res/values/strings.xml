@@ -1,0 +1,96 @@
+<resources>
+    <string name="app_name">Cash Crawl</string>
+
+    <!-- Navigation & Common -->
+    <string name="cd_back_button">Navigate back</string>
+    <string name="cd_player_avatar">Player worm avatar</string>
+    <string name="cd_gold_coin_icon">Gold coins</string>
+    <string name="cd_arena_banner">Money arena background</string>
+    <string name="cd_worm_mascot">Cash Crawl worm character illustration</string>
+    <string name="action_back_home">Back to Home</string>
+    <string name="action_close">Close</string>
+
+    <!-- Home Screen -->
+    <string name="home_tagline">COLLECT CASH • GROW BIG • RULE THE VAULT</string>
+    <string name="home_player_title">Vault Rookie</string>
+    <string name="home_equipped_skin_prefix">Active Skin:</string>
+    <string name="home_play_button">PLAY</string>
+    <string name="home_play_subtitle">Enter Arena</string>
+    <string name="home_wardrobe_button">WARDROBE</string>
+    <string name="home_settings_button">SETTINGS</string>
+    <string name="home_phase_badge">PHASE 4 • COMBAT ARENA</string>
+
+    <!-- Game Screen -->
+    <string name="game_status_live">LIVE ARENA</string>
+    <string name="game_pause_button">Pause game</string>
+    <string name="game_pause_title">Game Paused</string>
+    <string name="game_pause_message">Simulation and camera tracking are paused.</string>
+    <string name="game_pause_session_summary">Weight: %1$d • Cash: $%2$d • Pickups: %3$d</string>
+    <string name="game_resume_button">Resume</string>
+    <string name="game_restart_button">Restart</string>
+    <string name="game_exit_home_button">Return to Home</string>
+    <string name="game_leaderboard_preview_title">LEADERBOARD</string>
+    <string name="game_hud_weight_label">WEIGHT</string>
+    <string name="game_hud_cash_label">CASH</string>
+    <string name="game_hud_kos_label">KOs</string>
+    <string name="game_hud_boosting_cd">Boost active</string>
+    <string name="game_controls_tutorial_text">Touch anywhere to steer. Use two fingers to boost!</string>
+    <string name="game_over_title">Eliminated!</string>
+    <string name="game_over_subtitle">Match complete — review your vault run below</string>
+    <string name="game_over_weight_label">Final Weight</string>
+    <string name="game_over_cash_label">Cash Collected</string>
+    <string name="game_over_pickups_label">Pickups</string>
+    <string name="game_over_time_label">Time Survived</string>
+    <string name="game_over_eliminations_label">NPCs KOs</string>
+    <string name="game_over_rank_label">Final Rank</string>
+    <string name="game_dev_tools_toggle">Developer Camera Zoom Test</string>
+
+    <!-- Wardrobe Screen -->
+    <string name="wardrobe_title">Wardrobe</string>
+    <string name="wardrobe_subtitle">Worm skins &amp; arena backgrounds</string>
+    <string name="wardrobe_tab_skins">Worm Skins</string>
+    <string name="wardrobe_tab_arenas">Arena Backgrounds</string>
+    <string name="wardrobe_filter_all">All</string>
+    <string name="wardrobe_filter_starter">Starter</string>
+    <string name="wardrobe_filter_coins">Gold Vault</string>
+    <string name="wardrobe_filter_premium">Premium Elite</string>
+    <string name="wardrobe_cosmetic_notice">Cosmetic only — no gameplay advantage</string>
+    <string name="wardrobe_equipped_badge">EQUIPPED</string>
+    <string name="wardrobe_action_equip">Equip Skin</string>
+    <string name="wardrobe_action_equipped">Equipped</string>
+    <string name="wardrobe_action_unlock_coins">Unlock for %1$d Coins</string>
+    <string name="wardrobe_action_buy_premium">Premium • %1$s</string>
+    <string name="wardrobe_catalog_progress_title">100-Skin Vault Architecture</string>
+    <string name="wardrobe_catalog_progress_desc">50 Coin-Unlockable &amp; 50 Premium slots planned. 6 original skins active now.</string>
+    <string name="wardrobe_premium_dialog_title">Premium Store Coming Soon</string>
+    <string name="wardrobe_premium_dialog_body">Real-money Google Play Billing is scheduled for Phase 9. All skins remain strictly cosmetic.</string>
+    <string name="wardrobe_insufficient_coins_title">Not Enough Gold Coins</string>
+    <string name="wardrobe_insufficient_coins_body">Collect gold coins in upcoming gameplay phases to unlock %1$s (%2$d coins needed).</string>
+    <string name="wardrobe_slot_locked_label">Upcoming Slot #%1$d</string>
+    <string name="wardrobe_arena_free_badge">Free Arena Theme • High Contrast</string>
+    <string name="wardrobe_arena_apply">Apply Theme</string>
+    <string name="wardrobe_arena_applied">Active Arena</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_audio_section">Audio &amp; Feedback</string>
+    <string name="settings_music_title">Background Music</string>
+    <string name="settings_music_desc">Upbeat arcade soundtrack in menus and arena</string>
+    <string name="settings_sfx_title">Sound Effects</string>
+    <string name="settings_sfx_desc">Coin chimes, boosts, and UI pops</string>
+    <string name="settings_haptics_title">Haptic Feedback</string>
+    <string name="settings_haptics_desc">Subtle tactile pulses on interactions</string>
+    <string name="settings_graphics_section">Graphics &amp; Performance</string>
+    <string name="settings_graphics_title">Graphics Quality</string>
+    <string name="settings_graphics_desc">Tune grid detail and effects for your device</string>
+    <string name="settings_quality_low">Low</string>
+    <string name="settings_quality_medium">Medium</string>
+    <string name="settings_quality_high">High</string>
+    <string name="settings_info_section">Legal &amp; Info</string>
+    <string name="settings_privacy_title">Privacy Policy</string>
+    <string name="settings_privacy_desc">Offline-first local storage notice (Placeholder)</string>
+    <string name="settings_privacy_dialog_body">CASH CRAWL stores your preferences locally on your device using Android DataStore. No personal data is collected, transmitted, or shared. A full Google Play Store privacy policy URL will be linked prior to release.</string>
+    <string name="settings_about_title">About CASH CRAWL</string>
+    <string name="settings_about_desc">Version 1.0 • Phase 4 Combat &amp; Touch</string>
+    <string name="settings_about_dialog_body">CASH CRAWL is an original single-player 2D arcade worm survival and money collection game built natively for Android with Kotlin, Jetpack Compose, and SurfaceView Canvas rendering.</string>
+</resources>
